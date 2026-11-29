@@ -1,15 +1,19 @@
+import { pathwayOf } from '@kiyuv/content';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { BackHandler, StyleSheet } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AgeScreen } from './src/screens/AgeScreen';
 import { QuizScreen } from './src/screens/QuizScreen';
 import { TopicsScreen } from './src/screens/TopicsScreen';
 import { colors } from './src/ui';
+import { useProgress } from './src/useProgress';
 
 export default function App() {
   const [age, setAge] = useState<number | null>(null);
   const [topicId, setTopicId] = useState<string | null>(null);
+  const pathway = pathwayOf({ age: age ?? 4 });
+  const { progress, addCorrect } = useProgress(pathway);
 
   // Android's back button steps back one screen before it leaves the app.
   useEffect(() => {
@@ -28,10 +32,17 @@ export default function App() {
         <StatusBar style="dark" />
         {age === null ? (
           <AgeScreen onPick={setAge} />
+        ) : progress === null ? (
+          <ActivityIndicator size="large" color={colors.primary} />
         ) : topicId === null ? (
-          <TopicsScreen age={age} onPick={setTopicId} onBack={() => setAge(null)} />
+          <TopicsScreen
+            pathway={pathway}
+            progress={progress}
+            onPick={setTopicId}
+            onBack={() => setAge(null)}
+          />
         ) : (
-          <QuizScreen topicId={topicId} onBack={() => setTopicId(null)} />
+          <QuizScreen topicId={topicId} onCorrect={addCorrect} onBack={() => setTopicId(null)} />
         )}
       </SafeAreaView>
     </SafeAreaProvider>

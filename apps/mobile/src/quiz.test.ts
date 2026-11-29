@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { CURRICULUM, PATHWAYS } from '@kiyuv/content';
+import { CURRICULUM, PATHWAYS, TOPIC_LEVEL } from '@kiyuv/content';
 import { answer, isFinished, nextQuestion, ROUND_LENGTH, startRound } from './quiz';
 
 describe('mobile quiz round', () => {
-  it('counts only the first tap on each question', () => {
+  it('lets the child try again but only counts a first-try answer', () => {
     const round = startRound('k-count5');
     const correct = round.questions[0]!.correctValue;
-    const tapped = answer(round, 'wrong');
-    expect(answer(tapped, correct)).toBe(tapped);
-    expect(tapped.score).toBe(0);
+    const missed = answer(round, 'wrong');
+    expect(missed.solved).toBe(false);
+    expect(answer(missed, 'wrong')).toBe(missed);
+    const solved = answer(missed, correct);
+    expect(solved.solved).toBe(true);
+    expect(solved.score).toBe(0);
     expect(answer(round, correct).score).toBe(1);
   });
 
-  it('does not move on before an answer', () => {
+  it('does not move on before a correct answer', () => {
     const round = startRound('k-count5');
     expect(nextQuestion(round)).toBe(round);
   });
@@ -25,16 +28,22 @@ describe('mobile quiz round', () => {
     expect(round.score).toBe(ROUND_LENGTH);
   });
 
+  it('has a name for every topic placed in a level', () => {
+    for (const pathway of PATHWAYS) {
+      const named = CURRICULUM[pathway].subjects.flatMap((s) => s.topics.map((t) => t.id));
+      const missing = Object.keys(TOPIC_LEVEL[pathway]).filter((id) => !named.includes(id));
+      expect(missing, pathway).toEqual([]);
+    }
+  });
+
   it('gives every topic offered in the app a question whose answer is one of its options', () => {
     for (const pathway of PATHWAYS) {
-      for (const subject of CURRICULUM[pathway].subjects) {
-        for (const topic of subject.topics) {
-          const question = startRound(topic.id).questions[0]!;
-          expect(
-            question.options.map((o) => o.value),
-            `${pathway}/${topic.id}`,
-          ).toContain(question.correctValue);
-        }
+      for (const id of Object.keys(TOPIC_LEVEL[pathway])) {
+        const question = startRound(id).questions[0]!;
+        expect(
+          question.options.map((o) => o.value),
+          `${pathway}/${id}`,
+        ).toContain(question.correctValue);
       }
     }
   });

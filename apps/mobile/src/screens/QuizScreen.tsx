@@ -1,11 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { answer, isFinished, nextQuestion, startRound } from '../quiz';
+import { speak, stopSpeaking } from '../speak';
 import { BackButton, TapCard, colors, text } from '../ui';
 
-export function QuizScreen({ topicId, onBack }: { topicId: string; onBack: () => void }) {
+interface Props {
+  topicId: string;
+  /** Called once for each question answered correctly, with the round's score so far. */
+  onCorrect: (topicId: string, roundScore: number) => void;
+  onBack: () => void;
+}
+
+export function QuizScreen({ topicId, onCorrect, onBack }: Props) {
   const [round, setRound] = useState(() => startRound(topicId));
   const question = round.questions[round.index];
+
+  // Stops the voice when the question changes or the screen closes.
+  useEffect(() => stopSpeaking, [round.index]);
+
+  const handleAnswer = (value: string) => {
+    const next = answer(round, value);
+    setRound(next);
+    if (next.solved && !round.solved) onCorrect(topicId, next.score);
+  };
 
   if (isFinished(round) || !question) {
     return (
@@ -21,7 +38,9 @@ export function QuizScreen({ topicId, onBack }: { topicId: string; onBack: () =>
     );
   }
 
-  const answered = round.picked !== null;
+  const spoken = [question.prompt, question.highlightText, question.subPrompt]
+    .filter(Boolean)
+    .join('. ');
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <BackButton onPress={onBack} />
@@ -33,6 +52,9 @@ export function QuizScreen({ topicId, onBack }: { topicId: string; onBack: () =>
         <Text style={styles.visuals}>{question.visualEmojis.join(' ')}</Text>
       ) : null}
       <Text style={text.title}>{question.prompt}</Text>
+      <TapCard label="Listen to the question" onPress={() => speak(spoken)}>
+        <Text style={styles.action}>🔊 Listen</Text>
+      </TapCard>
       {question.highlightText ? (
         <Text style={[styles.highlight, { color: question.highlightColor ?? colors.primary }]}>
           {question.highlightText}
@@ -42,14 +64,14 @@ export function QuizScreen({ topicId, onBack }: { topicId: string; onBack: () =>
 
       <View style={styles.options}>
         {question.options.map((option) => {
-          const isRight = answered && option.value === question.correctValue;
-          const isWrongPick = option.value === round.picked && !isRight;
+          const isRight = round.solved && option.value === question.correctValue;
+          const isWrongPick = round.missed.includes(option.value);
           return (
             <TapCard
               key={option.value}
               label={option.label || option.value}
-              disabled={answered}
-              onPress={() => setRound((r) => answer(r, option.value))}
+              disabled={round.solved || isWrongPick}
+              onPress={() => handleAnswer(option.value)}
               style={[isRight && styles.right, isWrongPick && styles.wrong]}
             >
               {option.colorHex ? (
@@ -64,7 +86,13 @@ export function QuizScreen({ topicId, onBack }: { topicId: string; onBack: () =>
         })}
       </View>
 
-      {answered ? (
+      {!round.solved && round.missed.length > 0 ? (
+        <Text style={text.body} accessibilityLiveRegion="polite">
+          Not quite. Try again!
+        </Text>
+      ) : null}
+
+      {round.solved ? (
         <TapCard label="Next" onPress={() => setRound(nextQuestion)}>
           <Text style={styles.action}>Next →</Text>
         </TapCard>

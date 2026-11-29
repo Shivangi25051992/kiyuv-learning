@@ -16,7 +16,7 @@ export function AgeScreen({ onPick }: { onPick: (age: number) => void }) {
           </TapCard>
         ))}
       </View>
-      <Text style={styles.note}>Preview version. Nothing is saved yet.</Text>
+      <Text style={styles.note}>Preview version. Progress is saved on this phone only.</Text>
     </ScrollView>
   );
 }

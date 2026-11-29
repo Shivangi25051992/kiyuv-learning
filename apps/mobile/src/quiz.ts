@@ -6,9 +6,12 @@ const REPEAT_RETRIES = 8;
 export interface Round {
   questions: readonly GeneratedQuestion[];
   index: number;
+  /** Questions answered right on the first try. Only these count toward clearing a topic. */
   score: number;
-  /** The answer tapped for the current question, or null while waiting. */
-  picked: string | null;
+  /** Wrong answers already tapped for the current question. */
+  missed: readonly string[];
+  /** True once the current question has been answered correctly. */
+  solved: boolean;
 }
 
 const sameQuestion = (a: GeneratedQuestion, b: GeneratedQuestion): boolean =>
@@ -24,20 +27,21 @@ export function startRound(topicId: string, generate = generateQuestionForTopic)
     }
     questions.push(next);
   }
-  return { questions, index: 0, score: 0, picked: null };
+  return { questions, index: 0, score: 0, missed: [], solved: false };
 }
 
-/** Records the first tap on a question. Later taps are ignored. */
+/** A wrong tap is remembered and the child tries again, as on the website. */
 export function answer(round: Round, value: string): Round {
   const question = round.questions[round.index];
-  if (!question || round.picked !== null) return round;
-  const gained = value === question.correctValue ? 1 : 0;
-  return { ...round, picked: value, score: round.score + gained };
+  if (!question || round.solved || round.missed.includes(value)) return round;
+  if (value !== question.correctValue) return { ...round, missed: [...round.missed, value] };
+  const gained = round.missed.length === 0 ? 1 : 0;
+  return { ...round, solved: true, score: round.score + gained };
 }
 
 export function nextQuestion(round: Round): Round {
-  if (round.picked === null) return round;
-  return { ...round, index: round.index + 1, picked: null };
+  if (!round.solved) return round;
+  return { ...round, index: round.index + 1, missed: [], solved: false };
 }
 
 export const isFinished = (round: Round): boolean => round.index >= round.questions.length;
