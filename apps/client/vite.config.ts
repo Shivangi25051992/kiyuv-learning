@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => ({
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/__\/auth/, /^\/api\//, /^\/(privacy|terms)\.html$/],
+        navigateFallbackDenylist: [/^\/__\/auth/, /^\/api\//, /^\/(privacy|terms)(\.html)?$/],
         // Task 2.11: Never cache authentication or Firestore API responses
         runtimeCaching: []
       }
