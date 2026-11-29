@@ -15,12 +15,13 @@ interface Props {
   pathway: Pathway;
   progress: Progress;
   onPick: (topicId: string) => void;
+  onTrophies: () => void;
   onBack: () => void;
 }
 
 const LEVELS = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1);
 
-export function TopicsScreen({ pathway, progress, onPick, onBack }: Props) {
+export function TopicsScreen({ pathway, progress, onPick, onTrophies, onBack }: Props) {
   const track = CURRICULUM[pathway];
   const names = new Map(
     track.subjects.flatMap((s) => s.topics.map((t) => [t.id, `${s.emoji} ${t.name}`] as const)),
@@ -34,6 +35,9 @@ export function TopicsScreen({ pathway, progress, onPick, onBack }: Props) {
       <Text style={text.body}>
         ⭐ {progress.stars} · Level {current} of {LEVEL_COUNT}
       </Text>
+      <TapCard label="My trophies" onPress={onTrophies}>
+        <Text style={styles.topic}>🏆 My trophies</Text>
+      </TapCard>
       {LEVELS.map((level) => (
         <View key={level} style={styles.level}>
           <Text style={styles.levelName}>Level {level}</Text>

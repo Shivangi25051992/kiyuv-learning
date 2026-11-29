@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Pathway } from '@kiyuv/content';
 import { useCallback, useEffect, useState } from 'react';
-import { EMPTY_PROGRESS, parseProgress, recordCorrect, type Progress } from './progress';
+import { EMPTY_PROGRESS, parseProgress, recordCorrect, recordWrong, type Progress } from './progress';
 
 /** Progress is kept on this device only, one per learning path, until sign-in is added. */
 const keyFor = (pathway: Pathway): string => `kiyuv.progress.${pathway}`;
@@ -33,15 +33,26 @@ export function useProgress(pathway: Pathway) {
     AsyncStorage.setItem(keyFor(saved.pathway), JSON.stringify(saved.progress)).catch(() => {});
   }, [saved]);
 
-  const addCorrect = useCallback(
-    (topicId: string, roundScore: number) => {
+  const update = useCallback(
+    (change: (progress: Progress) => Progress) => {
       setSaved((state) => {
         if (!state || state.pathway !== pathway) return state;
-        return { pathway, progress: recordCorrect(state.progress, pathway, topicId, roundScore) };
+        return { pathway, progress: change(state.progress) };
       });
     },
     [pathway],
   );
 
-  return { progress: saved?.pathway === pathway ? saved.progress : null, addCorrect };
+  const addCorrect = useCallback(
+    (topicId: string, roundScore: number) =>
+      update((progress) => recordCorrect(progress, pathway, topicId, roundScore)),
+    [pathway, update],
+  );
+
+  const addWrong = useCallback(
+    (topicId: string) => update((progress) => recordWrong(progress, topicId)),
+    [update],
+  );
+
+  return { progress: saved?.pathway === pathway ? saved.progress : null, addCorrect, addWrong };
 }

@@ -8,10 +8,11 @@ interface Props {
   topicId: string;
   /** Called once for each question answered correctly, with the round's score so far. */
   onCorrect: (topicId: string, roundScore: number) => void;
+  onWrong: (topicId: string) => void;
   onBack: () => void;
 }
 
-export function QuizScreen({ topicId, onCorrect, onBack }: Props) {
+export function QuizScreen({ topicId, onCorrect, onWrong, onBack }: Props) {
   const [round, setRound] = useState(() => startRound(topicId));
   const question = round.questions[round.index];
 
@@ -22,6 +23,7 @@ export function QuizScreen({ topicId, onCorrect, onBack }: Props) {
     const next = answer(round, value);
     setRound(next);
     if (next.solved && !round.solved) onCorrect(topicId, next.score);
+    else if (next.missed.length > round.missed.length) onWrong(topicId);
   };
 
   if (isFinished(round) || !question) {
