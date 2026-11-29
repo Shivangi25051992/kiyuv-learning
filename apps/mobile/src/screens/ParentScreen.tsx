@@ -4,11 +4,14 @@ import { useEffect, useState } from 'react';
 import { Linking, ScrollView, Share, StyleSheet, Text, TextInput } from 'react-native';
 import {
   addChild,
+  appleSignInOffered,
+  signInWithApple,
   createPin,
   deleteMyAccount,
   exportMyData,
   hasPin,
   loadChildren,
+  loadFirstNames,
   removeChild,
   resetProgress,
   setMaxTries,
@@ -20,6 +23,9 @@ import {
   type ChildInput,
 } from '../account';
 import type { CloudKid } from '../cloudKid';
+import { feelingsEnabled, setFeelingsEnabled } from '../../../client/src/features/feelings/feelingsState';
+import { isCompanionOn, setCompanionOn } from '../companion';
+import { englishVoices, savedVoice, setVoice, speak } from '../speak';
 import { BackButton, Choice, TapCard, colors, text } from '../ui';
 import { ChildForm } from './ChildForm';
 
@@ -62,6 +68,7 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
   const [pin, setPin] = useState('');
   const [children, setChildren] = useState<CloudKid[] | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
+  const [firstNames, setFirstNames] = useState<Record<string, string>>({});
   const [managing, setManaging] = useState(false);
   const [deleteWord, setDeleteWord] = useState('');
   const [message, setMessage] = useState('');
@@ -90,7 +97,12 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
     }
   };
 
-  const reload = async (uid: string) => setChildren(await loadChildren(uid));
+  const reload = async (uid: string) => {
+    const list = await loadChildren(uid);
+    setChildren(list);
+    // Names need a PIN from the last five minutes. Without one they are simply not shown.
+    setFirstNames(await loadFirstNames(list).catch(() => ({})));
+  };
 
   /** Changes need a PIN entered in the last five minutes, which the server checks. */
   const unlock = () =>
@@ -115,7 +127,7 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
     run(async () => {
       if (!user || !children || !editing) return;
       if (editing.kind === 'new') await addChild(user.uid, children, input);
-      else await updateChild(user.uid, editing.child.kidId, input, input.country !== editing.child.country);
+      else await updateChild(user.uid, editing.child.kidId, input);
       setEditing(null);
       await reload(user.uid);
     });
@@ -132,6 +144,9 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
       {busy && <Text style={text.body}>Please wait…</Text>}
 
       {!user && <Button label="Sign in with Google" disabled={busy} onPress={() => run(signInParent)} />}
+      {!user && appleSignInOffered && (
+        <Button label="Sign in with Apple" disabled={busy} onPress={() => run(signInWithApple)} />
+      )}
       {user && <Text style={text.body}>Signed in as {user.email}</Text>}
 
       {user && !children && (
@@ -144,7 +159,11 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
 
       {editing && (
         <ChildForm
-          initial={editing.kind === 'edit' ? editing.child : undefined}
+          initial={
+            editing.kind === 'edit'
+              ? { ...editing.child, firstName: firstNames[editing.child.kidId] ?? '' }
+              : undefined
+          }
           busy={busy}
           onSave={save}
           onCancel={() => setEditing(null)}
@@ -186,6 +205,7 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
             <ChildSettings
               key={child.kidId}
               child={child}
+              firstName={firstNames[child.kidId]}
               busy={busy}
               onEdit={() => setEditing({ kind: 'edit', child })}
               onTries={(tries) => run(async () => { await setMaxTries(user.uid, child.kidId, tries); await reload(user.uid); })}
@@ -193,6 +213,7 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
               onRemove={() => run(async () => { await removeChild(user.uid, child.kidId); await reload(user.uid); })}
             />
           ))}
+          <HelperSettings />
           <Button label="➕ Add a child" disabled={children.length >= 6} onPress={() => setEditing({ kind: 'new' })} />
           <Button label="👥 Family groups" onPress={() => onGroups(children)} />
           <Button label="⬇️ Download my data" disabled={busy} onPress={() => run(async () => { await Share.share({ message: await exportMyData() }); })} />
@@ -210,8 +231,57 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
   );
 }
 
+function HelperSettings() {
+  const [kiyu, setKiyu] = useState(isCompanionOn);
+  const [feelings, setFeelings] = useState(feelingsEnabled);
+  const [voice, setChosenVoice] = useState(savedVoice() ?? '');
+  const [voices, setVoices] = useState<{ id: string; label: string }[]>([]);
+
+  useEffect(() => {
+    void englishVoices().then(setVoices);
+  }, []);
+
+  const yesNo = [
+    { value: 'on', label: 'On' },
+    { value: 'off', label: 'Off' },
+  ];
+  return (
+    <>
+      <Choice
+        label="Kiyu cheers on screen"
+        value={kiyu ? 'on' : 'off'}
+        options={yesNo}
+        onChange={(v) => {
+          setCompanionOn(v === 'on');
+          setKiyu(v === 'on');
+        }}
+      />
+      <Choice
+        label="Ask each day how the child is feeling (answer stays on this phone)"
+        value={feelings ? 'on' : 'off'}
+        options={yesNo}
+        onChange={(v) => {
+          setFeelingsEnabled(v === 'on');
+          setFeelings(v === 'on');
+        }}
+      />
+      <Choice
+        label="Reading voice"
+        value={voice}
+        options={[{ value: '', label: 'Automatic' }, ...voices.slice(0, 12).map((v) => ({ value: v.id, label: v.label }))]}
+        onChange={(v) => {
+          setVoice(v || null);
+          setChosenVoice(v);
+          speak('Hello! Shall we learn together?');
+        }}
+      />
+    </>
+  );
+}
+
 interface ChildSettingsProps {
   child: CloudKid;
+  firstName?: string;
   busy: boolean;
   onEdit: () => void;
   onTries: (tries: number) => void;
@@ -219,13 +289,14 @@ interface ChildSettingsProps {
   onReset: () => void;
 }
 
-function ChildSettings({ child, busy, onEdit, onTries, onRemove, onReset }: ChildSettingsProps) {
+function ChildSettings({ child, firstName, busy, onEdit, onTries, onRemove, onReset }: ChildSettingsProps) {
   const [confirming, setConfirming] = useState(false);
   const [resetting, setResetting] = useState(false);
   return (
     <>
       <Text style={styles.heading}>
         {child.avatar} {child.nickname}
+        {firstName ? ` (${firstName})` : ''}
       </Text>
       <Choice
         label="Tries per question"

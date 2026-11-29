@@ -6,7 +6,7 @@ export type Route =
   | { name: 'wardrobe' }
   | { name: 'courses' }
   | { name: 'play' }
-  | { name: 'habits' }
+  | { name: 'habits'; start?: 'breathe' }
   | { name: 'stories' }
   | { name: 'parent' }
   | { name: 'groups' }

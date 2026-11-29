@@ -16,6 +16,7 @@ import {
   PEEKABOO_COUNT,
 } from '../../../client/src/features/toddler/playData';
 import { ANIMALS, animalCaption, animalSpoken } from '../../../client/src/features/toddler/animals';
+import { Pic } from '../Pic';
 import { speak } from '../speak';
 import { playClip, playTone, type Tone } from '../sounds';
 import { TapCard, colors, text } from '../ui';
@@ -86,7 +87,7 @@ export function CountApples() {
               setCount(i + 1);
             }}
           >
-            <Text style={styles.big}>🍎</Text>
+            <Pic emoji="🍎" />
           </TapCard>
         ))}
       </View>
@@ -167,7 +168,7 @@ export function Opposites() {
               style={styles.tile}
               onPress={() => speak(side.word)}
             >
-              <Text style={{ fontSize: 64 * side.scale }}>{side.emoji}</Text>
+              <Pic emoji={side.emoji} size={80 * side.scale} />
               <Text style={styles.name}>{side.word}</Text>
             </TapCard>
           ))}
@@ -214,7 +215,7 @@ export function FindMyBody() {
               } else speak(`That is the ${part.name}.`);
             }}
           >
-            <Text style={styles.big}>{part.emoji}</Text>
+            <Pic emoji={part.emoji} />
           </TapCard>
         ))}
       </View>
@@ -241,7 +242,7 @@ export function Peekaboo() {
               playClip(animal.clip, animalSpoken(animal));
             }}
           >
-            <Text style={styles.big}>{open.includes(animal.name) ? animal.emoji : '🎁'}</Text>
+            <Pic emoji={open.includes(animal.name) ? animal.emoji : '🎁'} />
           </TapCard>
         ))}
       </View>

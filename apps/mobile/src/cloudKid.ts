@@ -8,6 +8,10 @@ export interface CloudKid {
   avatar: string;
   age: number;
   country: string;
+  /** State or region, optional. */
+  state: string;
+  /** The encrypted first name. Only the server can read it. */
+  nameEnc: string;
   favColor: FavColor;
   /** Tries per question set by a parent. 0 means unlimited. */
   maxTries: number;
@@ -36,6 +40,8 @@ export function parseCloudKid(
     avatar: text(raw['avatar'], '🧒'),
     age,
     country: text(raw['country'], 'IN'),
+    state: text(raw['state'], ''),
+    nameEnc: text(raw['nameEnc'], ''),
     favColor: FAV_COLORS.includes(favColor) ? favColor : 'blue',
     maxTries: typeof maxTries === 'number' && maxTries >= 0 && maxTries <= 4 ? maxTries : 0,
     progress: toProgress(raw),

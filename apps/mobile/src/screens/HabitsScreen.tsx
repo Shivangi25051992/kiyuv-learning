@@ -15,6 +15,7 @@ import {
   WATER_STEPS,
   type SeqStep,
 } from '../../../client/src/features/habits/sequences';
+import { cheer } from '../companion';
 import { speak } from '../speak';
 import { BackButton, TapCard, colors, text } from '../ui';
 import { Breathe, CrossRoad, Heart } from './bodyHabits';
@@ -38,6 +39,10 @@ function WashHands() {
   const [left, setLeft] = useState(SCRUB_SECONDS);
   const current = WASH_STEPS[step];
   const scrubbing = step === SCRUB_STEP && left > 0;
+
+  useEffect(() => {
+    if (step === WASH_STEPS.length) cheer('habit-done');
+  }, [step]);
 
   useEffect(() => {
     if (!scrubbing) return;
@@ -103,6 +108,7 @@ function Sorter({ items, choices }: { items: () => Sorting[]; choices: { key: st
             }
             setNote(current.fact);
             setIndex(index + 1);
+            if (index + 1 === list.length) cheer('habit-done');
           }}
         />
       ))}
@@ -155,6 +161,7 @@ function InOrder({ steps }: { steps: readonly SeqStep[] }) {
               }
               setNote(step.fact);
               setDone(done + 1);
+              if (done + 1 === steps.length) cheer('habit-done');
             }}
           >
             <Text style={styles.option}>
@@ -185,11 +192,20 @@ const ACTIVITIES = [
   { name: '🌧️ The water cycle', view: () => <InOrder steps={WATER_STEPS} /> },
 ] as const;
 
-export function HabitsScreen({ onStories, onBack }: { onStories: () => void; onBack: () => void }) {
-  const [activity, setActivity] = useState<(typeof ACTIVITIES)[number] | null>(null);
+interface Props {
+  /** Opens straight on calm breathing, from the feelings check-in. */
+  start?: 'breathe';
+  onStories: () => void;
+  onBack: () => void;
+}
+
+export function HabitsScreen({ start, onStories, onBack }: Props) {
+  const [activity, setActivity] = useState<(typeof ACTIVITIES)[number] | null>(
+    () => (start === 'breathe' ? (ACTIVITIES.find((a) => a.name.includes('breathing')) ?? null) : null),
+  );
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <BackButton onPress={activity ? () => setActivity(null) : onBack} />
+      <BackButton onPress={activity && !start ? () => setActivity(null) : onBack} />
       <Text style={text.title}>{activity ? activity.name : 'Good habits'}</Text>
       {activity ? (
         <View key={activity.name} style={styles.stack}>{activity.view()}</View>

@@ -13,6 +13,7 @@ import {
   type TapItem,
 } from '../../../client/src/features/toddler/playData';
 import { HOME_THINGS, SKY_THINGS, WEATHER } from '../../../client/src/features/toddler/playMore';
+import { Pic } from '../Pic';
 import { playClip, stopSound } from '../sounds';
 import { BackButton, TapCard, colors, text } from '../ui';
 import {
@@ -113,7 +114,7 @@ export function PlayScreen({ onBack }: { onBack: () => void }) {
                   playClip(item.clip, item.say);
                 }}
               >
-                <Text style={styles.emoji}>{item.emoji}</Text>
+                <Pic emoji={item.emoji} size={72} />
                 <Text style={styles.name}>{item.label}</Text>
               </TapCard>
             ))}
@@ -123,13 +124,13 @@ export function PlayScreen({ onBack }: { onBack: () => void }) {
         <View style={styles.grid}>
           {GAMES.map((g) => (
             <TapCard key={g.name} label={g.name} style={styles.tile} onPress={() => setGame(g)}>
-              <Text style={styles.emoji}>{g.emoji}</Text>
+              <Pic emoji={g.emoji} size={64} />
               <Text style={styles.name}>{g.name}</Text>
             </TapCard>
           ))}
           {BOARDS.map((b) => (
             <TapCard key={b.name} label={b.name} style={styles.tile} onPress={() => open(b)}>
-              <Text style={styles.emoji}>{b.emoji}</Text>
+              <Pic emoji={b.emoji} size={64} />
               <Text style={styles.name}>{b.name}</Text>
             </TapCard>
           ))}
@@ -143,6 +144,5 @@ const styles = StyleSheet.create({
   page: { padding: 16, gap: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' },
   tile: { width: '45%', minHeight: 120 },
-  emoji: { fontSize: 56 },
   name: { fontSize: 16, fontWeight: '700', color: colors.text, textAlign: 'center' },
 });

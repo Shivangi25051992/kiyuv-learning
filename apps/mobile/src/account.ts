@@ -7,9 +7,12 @@ import {
   type KidId,
   type VerifyPinResponse,
 } from '@kiyuv/shared';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
+import { Platform } from 'react-native';
 import {
   GoogleAuthProvider,
+  OAuthProvider,
   onAuthStateChanged,
   signInWithCredential,
   signOut,
@@ -34,6 +37,7 @@ import { forgetFamilyNotes } from './storage';
 import { badgesFor, EMPTY_PROGRESS, mergeProgress, toProgress, type Progress } from './progress';
 
 const WEB_CLIENT_ID = '312015583553-vpg9pnj1q4vvgm0jjktanena2ob4glh1.apps.googleusercontent.com';
+const IOS_CLIENT_ID = '312015583553-cl0s9skm5d4maqg905rslcifvk0nbkfn.apps.googleusercontent.com';
 
 /** Google's native library is only in the installed app, not in Expo Go. */
 function googleSignin() {
@@ -41,7 +45,7 @@ function googleSignin() {
     // Loaded on demand so that Expo Go can still open the rest of the app.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const library = require('@react-native-google-signin/google-signin') as typeof import('@react-native-google-signin/google-signin');
-    library.GoogleSignin.configure({ webClientId: WEB_CLIENT_ID });
+    library.GoogleSignin.configure({ webClientId: WEB_CLIENT_ID, iosClientId: IOS_CLIENT_ID });
     return library.GoogleSignin;
   } catch {
     throw new Error('Sign-in needs the installed test app, not Expo Go.');
@@ -58,6 +62,24 @@ export const currentUid = (): string | null => auth.currentUser?.uid ?? null;
 export const watchParent = (onChange: (user: User | null) => void): (() => void) =>
   onAuthStateChanged(auth, onChange);
 
+/** Required by Apple on iPhone and iPad, next to Google. */
+export const appleSignInOffered = Platform.OS === 'ios';
+
+export async function signInWithApple(): Promise<void> {
+  const nonce = Array.from(Crypto.getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
+  const hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce);
+  const result = await AppleAuthentication.signInAsync({
+    requestedScopes: [AppleAuthentication.AppleAuthenticationScope.EMAIL],
+    nonce: hashed,
+  });
+  if (!result.identityToken) throw new Error('Apple did not return a sign-in token.');
+  const credential = new OAuthProvider('apple.com').credential({
+    idToken: result.identityToken,
+    rawNonce: nonce,
+  });
+  await signInWithCredential(auth, credential);
+}
+
 export async function signInParent(): Promise<void> {
   const google = googleSignin();
   await google.hasPlayServices();
@@ -70,7 +92,7 @@ export async function signInParent(): Promise<void> {
 /** Removes everything this family saved on the phone. */
 async function wipeFamilyData(uid: string): Promise<void> {
   const keys = await AsyncStorage.getAllKeys();
-  const mine = keys.filter((key) => key.startsWith('kiyuv.') && key.includes(uid));
+  const mine = keys.filter((key) => key.startsWith('kiyuv') && key.includes(uid));
   await AsyncStorage.multiRemove(mine);
   forgetFamilyNotes(uid);
 }
@@ -95,7 +117,8 @@ export async function unlockWithPin(pin: string): Promise<VerifyPinResponse> {
 
 /** First-time PIN. The server asks for a sign-in from the last few minutes. */
 export async function createPin(pin: string): Promise<void> {
-  await signInParent();
+  const usedApple = auth.currentUser?.providerData.some((p) => p.providerId === 'apple.com');
+  await (usedApple ? signInWithApple() : signInParent());
   const data = await call<{ ok: boolean }>('setPin', { pin });
   if (!data.ok) throw new Error('The PIN could not be saved. Please try another one.');
   await auth.currentUser?.getIdToken(true);
@@ -149,6 +172,21 @@ export interface ChildInput {
   avatar: string;
   favColor: FavColor;
   country: string;
+  state: string;
+  /** Optional. Stored encrypted. Undefined means "leave it as it is". */
+  firstName?: string;
+}
+
+/** The server encrypts the name; the app never stores it. Needs a recent PIN. */
+async function encryptName(kidId: KidId, name: string): Promise<string> {
+  return (await call<{ nameEnc: string }>('encryptProfileName', { kidId, name: name.trim() })).nameEnc;
+}
+
+/** First names for the parent's screen only. Kept in memory, never saved on the phone. */
+export async function loadFirstNames(kids: readonly CloudKid[]): Promise<Record<string, string>> {
+  const items = kids.filter((k) => k.nameEnc).map((k) => ({ kidId: k.kidId, nameEnc: k.nameEnc }));
+  if (items.length === 0) return {};
+  return (await call<{ names: Record<string, string> }>('decryptProfileNames', { items })).names;
 }
 
 const profileFields = (input: ChildInput) => ({
@@ -157,6 +195,7 @@ const profileFields = (input: ChildInput) => ({
   avatar: input.avatar,
   favColor: input.favColor,
   country: input.country,
+  state: input.state,
   ageBand: computeAgeBand(input.age),
   track: suggestTrack(input.age),
 });
@@ -173,8 +212,7 @@ export async function addChild(
   const { stars, streak, bestStreak, totalCorrect, totalWrong, topics } = EMPTY_PROGRESS;
   await setDoc(doc(db, 'users', uid, 'kids', kidId), {
     ...profileFields(input),
-    state: '',
-    nameEnc: '',
+    nameEnc: input.firstName?.trim() ? await encryptName(kidId, input.firstName) : '',
     childId,
     stars,
     streak,
@@ -188,18 +226,17 @@ export async function addChild(
   });
 }
 
-export const updateChild = (
-  uid: string,
-  kidId: KidId,
-  input: ChildInput,
-  countryChanged: boolean,
-): Promise<void> =>
-  updateDoc(doc(db, 'users', uid, 'kids', kidId), {
+export async function updateChild(uid: string, kidId: KidId, input: ChildInput): Promise<void> {
+  const name =
+    input.firstName === undefined
+      ? {}
+      : { nameEnc: input.firstName.trim() ? await encryptName(kidId, input.firstName) : '' };
+  await updateDoc(doc(db, 'users', uid, 'kids', kidId), {
     ...profileFields(input),
-    // A state or region belongs to its country, so a new country clears it.
-    ...(countryChanged ? { state: '' } : {}),
+    ...name,
     updatedAt: serverTimestamp(),
   });
+}
 
 export const setMaxTries = (uid: string, kidId: KidId, maxTries: number): Promise<void> =>
   updateDoc(doc(db, 'users', uid, 'kids', kidId), { maxTries, updatedAt: serverTimestamp() });

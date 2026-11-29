@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PIN_LENGTH } from '@kiyuv/shared';
+import { cheer } from '../companion';
+import { loadRound, saveRound } from '../savedRound';
 import { answer, fromPool, isFinished, nextQuestion, startRound } from '../quiz';
+import { codeOf, Pic } from '../Pic';
+import { PICS } from '../pics';
 import { playTone } from '../sounds';
 import { speak, stopSpeaking } from '../speak';
 import { BackButton, TapCard, colors, text } from '../ui';
@@ -11,6 +16,11 @@ interface Props {
   pool?: readonly string[];
   /** Wrong answers allowed per question, set by a parent. 0 means unlimited. */
   maxTries: number;
+  /** Where this child's unfinished rounds are kept. */
+  owner: string;
+  name: string;
+  /** Checks the parent PIN, so a grown-up can show the answer. */
+  checkPin: (pin: string) => Promise<boolean>;
   /** Called when a round ends with its first-try score. */
   onFinish: (score: number) => void;
   /** Called once for each question answered correctly, with the round's score so far. */
@@ -19,9 +29,13 @@ interface Props {
   onBack: () => void;
 }
 
-export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWrong, onBack }: Props) {
+export function QuizScreen({ topicId, pool, owner, name, checkPin, maxTries, onFinish, onCorrect, onWrong, onBack }: Props) {
   const begin = () => startRound(topicId, pool ? fromPool(pool) : undefined);
-  const [round, setRound] = useState(begin);
+  const [round, setRound] = useState(() => loadRound(owner, topicId) ?? begin());
+  const [run, setRun] = useState(0);
+  const [helping, setHelping] = useState(false);
+
+  useEffect(() => saveRound(owner, topicId, round), [owner, topicId, round]);
   const question = round.questions[round.index];
 
   // Stops the voice when the question changes or the screen closes.
@@ -32,8 +46,10 @@ export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWro
   const goNext = (from: typeof round) => {
     const next = nextQuestion(from);
     setRound(next);
+    setHelping(false);
     if (isFinished(next)) {
       playTone('fanfare');
+      cheer(next.score >= 9 ? 'finish-great' : 'finish-ok', { name });
       onFinish(next.score);
     }
   };
@@ -42,9 +58,13 @@ export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWro
     const next = answer(round, value);
     setRound(next);
     if (next.solved && !round.solved) {
-      playTone('correct');
+      const inARow = run + 1;
+      setRun(inARow);
+      playTone(inARow >= 5 ? 'streak' : 'correct');
+      if (inARow === 3 || inARow === 5 || inARow === 10) cheer(`streak${inARow}` as const, { name });
       onCorrect(topicId, next.score);
     } else if (next.missed.length > round.missed.length) {
+      setRun(0);
       playTone('wrong');
       onWrong(topicId);
     }
@@ -73,9 +93,17 @@ export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWro
       <Text style={text.body}>
         Question {round.index + 1} of {round.questions.length}
       </Text>
-      {question.heroEmoji ? <Text style={styles.hero}>{question.heroEmoji}</Text> : null}
+      {question.heroEmoji ? (
+        <View style={styles.centre}>
+          <Pic emoji={question.heroEmoji} size={110} />
+        </View>
+      ) : null}
       {question.visualEmojis ? (
-        <Text style={styles.visuals}>{question.visualEmojis.join(' ')}</Text>
+        <View style={styles.visuals}>
+          {question.visualEmojis.map((emoji, i) => (
+            <Pic key={`${emoji}-${i}`} emoji={emoji} size={40} />
+          ))}
+        </View>
       ) : null}
       <Text style={text.title}>{question.prompt}</Text>
       <TapCard label="Listen to the question" onPress={() => speak(spoken)}>
@@ -90,7 +118,7 @@ export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWro
 
       <View style={styles.options}>
         {question.options.map((option) => {
-          const isRight = round.solved && option.value === question.correctValue;
+          const isRight = (round.solved || helping) && option.value === question.correctValue;
           const isWrongPick = round.missed.includes(option.value);
           return (
             <TapCard
@@ -103,10 +131,17 @@ export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWro
               {option.colorHex ? (
                 <View style={[styles.swatch, { backgroundColor: option.colorHex }]} />
               ) : null}
-              <Text style={option.isLargeEmoji ? styles.bigOption : styles.option}>
-                {isRight ? '✓ ' : isWrongPick ? '✗ ' : ''}
-                {option.label}
-              </Text>
+              {option.isLargeEmoji || PICS[codeOf(option.label)] !== undefined ? (
+                <>
+                  <Pic emoji={option.label} size={64} />
+                  {isRight || isWrongPick ? <Text style={styles.option}>{isRight ? '✓' : '✗'}</Text> : null}
+                </>
+              ) : (
+                <Text style={styles.option}>
+                  {isRight ? '✓ ' : isWrongPick ? '✗ ' : ''}
+                  {option.label}
+                </Text>
+              )}
             </TapCard>
           );
         })}
@@ -115,10 +150,11 @@ export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWro
       {blocked ? (
         <>
           <Text style={text.body} accessibilityLiveRegion="polite">
-            Ask a grown-up to help with this one.
+            {helping ? 'The right answer is marked.' : 'Ask a grown-up to help with this one.'}
           </Text>
+          {!helping && <ParentHelp checkPin={checkPin} onUnlocked={() => setHelping(true)} />}
           <TapCard label="Skip this question" onPress={() => goNext({ ...round, solved: true })}>
-            <Text style={styles.action}>Skip →</Text>
+            <Text style={styles.action}>{helping ? 'Next question →' : 'Skip →'}</Text>
           </TapCard>
         </>
       ) : null}
@@ -138,14 +174,43 @@ export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWro
   );
 }
 
+function ParentHelp({ checkPin, onUnlocked }: { checkPin: Props['checkPin']; onUnlocked: () => void }) {
+  const [pin, setPin] = useState('');
+  const [message, setMessage] = useState('');
+  const submit = async () => {
+    const ok = await checkPin(pin).catch(() => false);
+    setPin('');
+    if (ok) onUnlocked();
+    else setMessage('That PIN did not work.');
+  };
+  return (
+    <>
+      <TextInput
+        accessibilityLabel="Parent PIN"
+        style={styles.pin}
+        value={pin}
+        onChangeText={(value) => setPin(value.replace(/\D/g, ''))}
+        keyboardType="number-pad"
+        secureTextEntry
+        maxLength={PIN_LENGTH}
+        placeholder="Parent PIN"
+      />
+      <TapCard label="Show the answer" disabled={pin.length !== PIN_LENGTH} onPress={() => void submit()}>
+        <Text style={styles.action}>Show the answer</Text>
+      </TapCard>
+      {message ? <Text style={text.body}>{message}</Text> : null}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  pin: { minHeight: 52, borderRadius: 18, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card, textAlign: 'center', fontSize: 20, color: colors.text },
   page: { padding: 16, gap: 14 },
-  hero: { fontSize: 88, textAlign: 'center' },
-  visuals: { fontSize: 34, textAlign: 'center' },
+  centre: { alignItems: 'center' },
+  visuals: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
   highlight: { fontSize: 40, fontWeight: '800', textAlign: 'center' },
   options: { gap: 10 },
   option: { fontSize: 22, fontWeight: '700', color: colors.text, textAlign: 'center' },
-  bigOption: { fontSize: 48, textAlign: 'center' },
   swatch: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.border },
   right: { backgroundColor: colors.right },
   wrong: { backgroundColor: colors.wrong },

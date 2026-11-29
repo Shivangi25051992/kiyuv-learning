@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { isMusicOn, setMusicOn } from '../music';
 import { isSoundOn, setSoundOn } from '../sounds';
 import { TapCard, colors, text } from '../ui';
 
@@ -19,6 +20,7 @@ const PAGES = [
 ] as const;
 
 export function AgeScreen({ onPick, onOpen }: Props) {
+  const [music, setMusic] = useState(isMusicOn);
   const [sound, setSound] = useState(isSoundOn);
   const toggle = () => {
     setSoundOn(!sound);
@@ -42,6 +44,15 @@ export function AgeScreen({ onPick, onOpen }: Props) {
       ))}
       <TapCard label={sound ? 'Turn sound off' : 'Turn sound on'} onPress={toggle}>
         <Text style={styles.link}>{sound ? '🔊 Sound on' : '🔇 Sound off'}</Text>
+      </TapCard>
+      <TapCard
+        label={music ? 'Turn music off' : 'Turn music on'}
+        onPress={() => {
+          setMusicOn(!music);
+          setMusic(!music);
+        }}
+      >
+        <Text style={styles.link}>{music ? '🎵 Music on' : '🎵 Music off'}</Text>
       </TapCard>
       <Text style={styles.note}>Test version. A parent can sign in to save progress.</Text>
     </ScrollView>

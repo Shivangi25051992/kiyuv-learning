@@ -8,7 +8,10 @@ import {
   dailyRunFor,
 } from '../client/src/features/learn/dailyChallenge';
 import { markDailyDone } from '../client/src/features/learn/dailyState';
+import { unlockWithPin } from './src/account';
 import type { CloudKid } from './src/cloudKid';
+import { cheer, Companion } from './src/companion';
+import { applyMusic, followAppState } from './src/music';
 import type { Route } from './src/routes';
 import { AgeScreen } from './src/screens/AgeScreen';
 import { CoursesScreen } from './src/screens/CoursesScreen';
@@ -58,7 +61,11 @@ export default function App() {
   };
 
   useEffect(() => {
-    prepareStorage().finally(() => setReady(true));
+    prepareStorage().finally(() => {
+      setReady(true);
+      applyMusic();
+    });
+    return followAppState();
   }, []);
 
   // Android's back button steps back one screen before it leaves the app.
@@ -77,6 +84,7 @@ export default function App() {
     if (!run) return;
     run.onComplete();
     addBonus(DAILY_BONUS_STARS);
+    cheer('daily-done');
   };
 
   const screen = () => {
@@ -94,7 +102,9 @@ export default function App() {
       case 'play':
         return <PlayScreen onBack={back} />;
       case 'habits':
-        return <HabitsScreen onStories={() => open({ name: 'stories' })} onBack={back} />;
+        return (
+          <HabitsScreen start={route.start} onStories={() => open({ name: 'stories' })} onBack={back} />
+        );
       case 'stories':
         return <StoriesScreen onBack={back} />;
       case 'credits':
@@ -145,6 +155,9 @@ export default function App() {
           <QuizScreen
             key={route.id}
             topicId={route.id}
+            owner={storeKey}
+            name={child?.nickname ?? 'friend'}
+            checkPin={async (pin) => (await unlockWithPin(pin)).ok}
             pool={route.id === CHALLENGE_ID ? challengePool(pathway, progress.topics) : undefined}
             maxTries={child?.maxTries ?? 0}
             onCorrect={addCorrect}
@@ -164,6 +177,7 @@ export default function App() {
       <SafeAreaView style={styles.app}>
         <StatusBar style="dark" />
         {ready ? screen() : <ActivityIndicator size="large" color={colors.primary} />}
+        {ready ? <Companion /> : null}
       </SafeAreaView>
     </SafeAreaProvider>
   );

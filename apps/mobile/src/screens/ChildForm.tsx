@@ -20,6 +20,9 @@ export function ChildForm({ initial, busy, onSave, onCancel }: Props) {
   const [avatar, setAvatar] = useState(initial?.avatar ?? '🧒');
   const [favColor, setFavColor] = useState<FavColor>(initial?.favColor ?? 'blue');
   const [country, setCountry] = useState(initial?.country ?? 'IN');
+  const [state, setState] = useState(initial?.state ?? '');
+  const [firstName, setFirstName] = useState(initial?.firstName ?? '');
+  const states = COUNTRIES.find((c) => c.code === country)?.states ?? [];
 
   return (
     <>
@@ -35,11 +38,45 @@ export function ChildForm({ initial, busy, onSave, onCancel }: Props) {
       <Choice label="Age" value={age} onChange={setAge} options={AGES.map((a) => ({ value: a, label: String(a) }))} />
       <Choice label="Picture" value={avatar} onChange={setAvatar} options={AVATARS.map((a) => ({ value: a, label: a }))} />
       <Choice label="Favourite colour" value={favColor} onChange={setFavColor} options={FAV_COLORS.map((c) => ({ value: c, label: c }))} />
-      <Choice label="Country" value={country} onChange={setCountry} options={COUNTRIES.map((c) => ({ value: c.code, label: c.name }))} />
+      <Choice
+        label="Country"
+        value={country}
+        onChange={(next) => {
+          // A state or region belongs to its country.
+          setState('');
+          setCountry(next);
+        }}
+        options={COUNTRIES.map((c) => ({ value: c.code, label: c.name }))}
+      />
+      {states.length > 0 && (
+        <Choice
+          label="State or region (optional)"
+          value={state}
+          onChange={setState}
+          options={[{ value: '', label: 'None' }, ...states.map((s) => ({ value: s, label: s }))]}
+        />
+      )}
+      <TextInput
+        accessibilityLabel="First name, optional"
+        style={styles.input}
+        value={firstName}
+        onChangeText={setFirstName}
+        maxLength={30}
+        placeholder="First name (optional, stored encrypted)"
+      />
       <TapCard
         label="Save"
         disabled={busy || !nickname.trim()}
-        onPress={() => onSave({ nickname, age, avatar, favColor, country })}
+        onPress={() => onSave({
+            nickname,
+            age,
+            avatar,
+            favColor,
+            country,
+            state,
+            // Left alone unless the parent changed it.
+            ...(firstName === (initial?.firstName ?? '') ? {} : { firstName }),
+          })}
       >
         <Text style={styles.action}>Save</Text>
       </TapCard>

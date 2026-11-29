@@ -1,16 +1,12 @@
 import {
   CHALLENGE_ID,
-  CURRICULUM,
   isChallengeUnlocked,
-  isCleared,
-  isTopicUnlocked,
   LEVEL_COUNT,
   levelStatus,
   pathwayOf,
-  topicsInLevel,
 } from '@kiyuv/content';
 import type { KidProfile } from '@kiyuv/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { todaysDaily } from '../../../client/src/features/learn/dailyChallenge';
 import {
@@ -29,6 +25,12 @@ import {
 import { answeredToday, saveFeeling } from '../../../client/src/features/feelings/feelingsState';
 import { resolveLook } from '../../../client/src/features/wardrobe/looks';
 import { Mascot } from '../Mascot';
+import { buildPath } from '../../../client/src/features/learn/learnPath';
+import { themeOfLevel } from '../../../client/src/features/learn/levelThemes';
+import { cheer } from '../companion';
+import { Pic } from '../Pic';
+import { loadRound } from '../savedRound';
+import { feelingsEnabled, feelingToday } from '../../../client/src/features/feelings/feelingsState';
 import type { Progress } from '../progress';
 import type { Route } from '../routes';
 import { BackButton, TapCard, colors, text } from '../ui';
@@ -44,11 +46,9 @@ interface Props {
   onBack: () => void;
 }
 
-const LEVELS = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1);
-
-function FeelingsCard({ name, storeKey }: { name: string; storeKey: string }) {
+function FeelingsCard({ name, storeKey, onBreathe }: { name: string; storeKey: string; onBreathe: () => void }) {
   const [chosen, setChosen] = useState<Feeling | null>(null);
-  const [hidden, setHidden] = useState(() => answeredToday(storeKey));
+  const [hidden, setHidden] = useState(() => !feelingsEnabled() || answeredToday(storeKey));
   const choose = (value: Feeling | null) => {
     saveFeeling(storeKey, value?.key ?? 'skip');
     setChosen(value);
@@ -60,6 +60,11 @@ function FeelingsCard({ name, storeKey }: { name: string; storeKey: string }) {
       <View style={styles.card}>
         <Text style={text.body}>{replyFor(chosen, name)}</Text>
         {chosen.big ? <Text style={text.body}>{GROWN_UP_LINE}</Text> : null}
+        {chosen.big ? (
+          <TapCard label="Breathe with Kiyu" onPress={onBreathe}>
+            <Text style={styles.link}>😌 Breathe with Kiyu</Text>
+          </TapCard>
+        ) : null}
       </View>
     );
   }
@@ -84,13 +89,13 @@ function FeelingsCard({ name, storeKey }: { name: string; storeKey: string }) {
 
 export function LearnScreen({ age, name, storeKey, progress, status, onOpen, onBack }: Props) {
   const pathway = pathwayOf({ age });
-  const track = CURRICULUM[pathway];
-  const names = new Map(
-    track.subjects.flatMap((s) => s.topics.map((t) => [t.id, `${s.emoji} ${t.name}`] as const)),
-  );
   const { current } = levelStatus(pathway, progress.topics);
   const rank = rankOf(progress.stars);
   const [days] = useState(() => dayStreakOf(markActiveToday(storeKey)));
+  // Kiyu says hello once when the page opens.
+  useEffect(() => {
+    cheer('greet', { name, days, feeling: feelingToday(storeKey) ?? undefined });
+  }, [name, days, storeKey]);
   // The shared picker only reads the age and the topics.
   const profile = { age, topics: progress.topics } as unknown as KidProfile;
   const daily = todaysDaily(storeKey, profile);
@@ -111,7 +116,7 @@ export function LearnScreen({ age, name, storeKey, progress, status, onOpen, onB
         {rank.next ? ` · ${rank.need - rank.into} stars to ${rank.next}` : ''}
       </Text>
       {status ? <Text style={styles.status}>{status}</Text> : null}
-      <FeelingsCard name={name} storeKey={storeKey} />
+      <FeelingsCard name={name} storeKey={storeKey} onBreathe={() => onOpen({ name: 'habits', start: 'breathe' })} />
       {daily ? (
         <TapCard
           label={`Daily challenge: ${daily.name}`}
@@ -139,29 +144,57 @@ export function LearnScreen({ age, name, storeKey, progress, status, onOpen, onB
           <Text style={styles.topic}>📚 Courses</Text>
         </TapCard>
       </View>
-      {LEVELS.map((level) => (
-        <View key={level} style={styles.level}>
-          <Text style={styles.heading}>Level {level}</Text>
-          {topicsInLevel(pathway, level).map((id) => {
-            const label = names.get(id) ?? id;
-            const open = isTopicUnlocked(pathway, progress.topics, id);
-            const done = isCleared(progress.topics[id]);
-            return (
-              <TapCard
-                key={id}
-                label={`${label}, ${done ? 'cleared' : open ? 'open' : 'locked'}`}
-                disabled={!open}
-                onPress={() => onOpen({ name: 'quiz', id })}
-                style={!open && styles.locked}
-              >
-                <Text style={styles.topic}>
-                  {done ? '✅' : open ? '▶️' : '🔒'} {label}
+      {buildPath(profile).map((stop) => {
+        const theme = themeOfLevel(stop.level);
+        return (
+          <View key={stop.level} style={styles.level}>
+            <View style={[styles.place, { backgroundColor: theme.color }, stop.state === 'locked' && styles.locked]}>
+              <Pic emoji={theme.emoji} size={44} />
+              <View style={styles.placeText}>
+                <Text style={styles.placeName}>
+                  {stop.level}. {theme.name}
                 </Text>
-              </TapCard>
-            );
-          })}
-        </View>
-      ))}
+                <Text style={styles.placeNote}>
+                  {stop.state === 'done'
+                    ? 'All done ✓'
+                    : stop.state === 'locked'
+                      ? `Finish Level ${stop.level - 1} to unlock this place.`
+                      : `${stop.cleared} of ${stop.topics.length} cleared`}
+                </Text>
+              </View>
+            </View>
+            {stop.state !== 'locked' &&
+              stop.topics.map((topic) => {
+                const open = topic.state !== 'locked';
+                const saved = loadRound(storeKey, topic.id);
+                const action = saved
+                  ? `Continue · Q${saved.index + 1}`
+                  : topic.state === 'cleared'
+                    ? 'Replay'
+                    : open
+                      ? 'Play'
+                      : 'Locked';
+                return (
+                  <TapCard
+                    key={topic.id}
+                    label={`${topic.name}, ${action}`}
+                    disabled={!open}
+                    onPress={() => onOpen({ name: 'quiz', id: topic.id })}
+                    style={!open && styles.locked}
+                  >
+                    <Text style={styles.topic}>
+                      {topic.state === 'cleared' ? '✅' : open ? '▶️' : '🔒'} {topic.emoji} {topic.name}
+                    </Text>
+                    <Text style={styles.status}>
+                      {action}
+                      {topic.best > 0 ? ` · best ${topic.best} of 10` : ''}
+                    </Text>
+                  </TapCard>
+                );
+              })}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -178,6 +211,10 @@ const styles = StyleSheet.create({
   level: { gap: 10 },
   heading: { fontSize: 20, fontWeight: '800', color: colors.text },
   locked: { opacity: 0.45 },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18 },
+  placeText: { flex: 1 },
+  placeName: { fontSize: 19, fontWeight: '800', color: '#ffffff' },
+  placeNote: { fontSize: 14, color: '#ffffff' },
   topic: { fontSize: 17, fontWeight: '600', color: colors.text, textAlign: 'center' },
   link: { fontSize: 16, fontWeight: '700', color: colors.primary },
   status: { fontSize: 13, textAlign: 'center', color: colors.muted },

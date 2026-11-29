@@ -2,18 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { parseCloudKid } from './cloudKid';
 
 describe('cloud child profile', () => {
-  it('keeps only what the app needs and never the first name', () => {
+  it('keeps only what the app needs and never a plain first name', () => {
     const kid = parseCloudKid('u1', 'k1', {
       nickname: 'Star',
       age: 7,
-      nameEnc: 'secret',
+      nameEnc: 'v1.ciphertext',
+      name: 'Plainname',
+      email: 'a@b.c',
       stars: 12,
       topics: { 'g-add10': { p: 2, c: 2, b: 2, m: false }, bad: { p: 'x' } },
     });
     expect(kid).toMatchObject({ nickname: 'Star', age: 7, owner: 'u1.k1' });
     expect(kid?.progress.stars).toBe(12);
     expect(Object.keys(kid?.progress.topics ?? {})).toEqual(['g-add10']);
-    expect(JSON.stringify(kid)).not.toContain('secret');
+    // The encrypted value is kept so the server can decrypt it for the parent.
+    expect(kid?.nameEnc).toBe('v1.ciphertext');
+    expect(JSON.stringify(kid)).not.toContain('Plainname');
+    expect(JSON.stringify(kid)).not.toContain('a@b.c');
   });
 
   it('keeps a new child in a reused slot apart from the previous one', () => {

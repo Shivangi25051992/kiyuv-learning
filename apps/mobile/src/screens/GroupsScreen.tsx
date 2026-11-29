@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { ScrollView, Share, StyleSheet, Text, TextInput } from 'react-native';
 import { currentUid } from '../account';
 import type { CloudKid } from '../cloudKid';
 import { groupCall, loadBoard, loadGroups, loadMembers, loadRequests, type BoardRow, type MyGroup } from '../groups';
@@ -20,6 +20,8 @@ export function GroupsScreen({ kids, onBack }: { kids: CloudKid[]; onBack: () =>
   const [requests, setRequests] = useState<{ uid: string; names: string }[]>([]);
   const [members, setMembers] = useState<{ uid: string; names: string }[]>([]);
   const [name, setName] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  const [newName, setNewName] = useState('');
   const [code, setCode] = useState('');
   const [boardNames, setBoardNames] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
@@ -131,8 +133,37 @@ export function GroupsScreen({ kids, onBack }: { kids: CloudKid[]; onBack: () =>
           {open.role === 'owner' && (
             <Button label="Get an invite code" disabled={busy} onPress={() => run(async () => {
               const invite = await groupCall<{ code: string }>('createInvite', { groupId: open.groupId });
+              const link = `https://kiyuv-learning.web.app/join#${invite.code}`;
               setMessage(`Invite code: ${invite.code}`);
+              await Share.share({ message: `Join our Kiyuv Learning group.\nCode: ${invite.code}\n${link}` });
             })} />
+          )}
+          {open.role === 'owner' && (
+            <>
+              <TextInput accessibilityLabel="New group name" style={styles.input} maxLength={30} placeholder="New group name" value={newName} onChangeText={setNewName} />
+              <Button label="Rename group" disabled={busy || !newName.trim()} onPress={() => run(async () => {
+                await groupCall('renameGroup', { groupId: open.groupId, name: newName.trim() });
+                setOpen({ ...open, name: newName.trim() });
+                setNewName('');
+                await reload();
+              })} />
+              {members.map((member) => (
+                <Button
+                  key={`owner-${member.uid}`}
+                  label={`Make ${member.names || 'a family'} the owner`}
+                  disabled={busy}
+                  onPress={() => run(async () => {
+                    await groupCall('transferOwnership', { groupId: open.groupId, uid: member.uid });
+                    setOpen(null);
+                    await reload();
+                  })}
+                />
+              ))}
+              <Button label="Cancel all invite codes" disabled={busy} onPress={() => run(async () => {
+                await groupCall('revokeInvites', { groupId: open.groupId });
+                setMessage('All invite codes are cancelled.');
+              })} />
+            </>
           )}
           {boardNameInputs}
           <Button label="Save who is shared" disabled={busy} onPress={() => run(async () => {
@@ -158,9 +189,13 @@ export function GroupsScreen({ kids, onBack }: { kids: CloudKid[]; onBack: () =>
             await reload();
           })} />
           <Text style={styles.heading}>Join a group</Text>
-          <TextInput accessibilityLabel="Invite code" style={styles.input} placeholder="Invite code" autoCapitalize="characters" value={code} onChangeText={setCode} />
+          <TextInput accessibilityLabel="Invite code" style={styles.input} placeholder="Invite code or link" autoCapitalize="characters" value={code} onChangeText={setCode} />
           {boardNameInputs}
-          <Button label="Ask to join" disabled={busy || !code.trim() || shared.length === 0} onPress={() => run(async () => {
+          <Button
+            label={`${agreed ? '☑' : '☐'} I am the parent, and I agree to share each board name, picture and weekly stars with this group.`}
+            onPress={() => setAgreed(!agreed)}
+          />
+          <Button label="Ask to join" disabled={busy || !agreed || !code.trim() || shared.length === 0} onPress={() => run(async () => {
             const joined = await groupCall<{ groupName: string }>('requestJoin', { code: code.trim(), children: shared });
             setCode('');
             setMessage(`Request sent to ${joined.groupName}. The owner needs to approve it.`);
