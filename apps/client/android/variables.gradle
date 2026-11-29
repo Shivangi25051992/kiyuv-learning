@@ -1,4 +1,6 @@
 ext {
+    // Bundles Google's sign-in library for @capacitor-firebase/authentication
+    rgcfaIncludeGoogle = true
     minSdkVersion = 23
     compileSdkVersion = 35
     targetSdkVersion = 35
