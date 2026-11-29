@@ -14,7 +14,8 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (
     moduleName.startsWith('.') &&
     moduleName.endsWith('.js') &&
-    context.originModulePath.includes(`${path.sep}packages${path.sep}`)
+    (context.originModulePath.includes(`${path.sep}packages${path.sep}`) ||
+      context.originModulePath.includes(`${path.sep}client${path.sep}src${path.sep}`))
   ) {
     return context.resolveRequest(context, moduleName.slice(0, -3), platform);
   }

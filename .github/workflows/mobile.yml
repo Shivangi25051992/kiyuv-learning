@@ -1,12 +1,15 @@
 name: Expo Android build
 
 # Builds an installable test app from apps/mobile so the team can try it without a
-# computer. It is signed with the template's debug key: for testing only, never for a store.
+# computer. It is signed with a test key: for testing only, never for a store.
 on:
   pull_request:
     branches: [main]
     paths:
       - 'apps/mobile/**'
+      - 'apps/client/public/sounds/**'
+      - 'apps/client/src/features/toddler/**'
+      - 'apps/client/src/features/habits/scenarios.ts'
       - 'packages/**'
       - 'package-lock.json'
       - '.github/workflows/mobile.yml'
@@ -43,9 +46,31 @@ jobs:
         run: npx expo prebuild --platform android --no-install
 
       # A release build carries its own JavaScript, so it runs without a development server.
+      # Google sign-in only works for builds signed with the key registered in Firebase.
       - name: Build the APK
         working-directory: apps/mobile/android
-        run: ./gradlew assembleRelease --no-daemon
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/test.p12"
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/test.p12" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias=kiyuvtest \
+              -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No test key available, so Google sign-in will not work in this build."
+            ./gradlew assembleRelease --no-daemon
+          fi
+
+      - name: Show which key signed the APK
+        working-directory: apps/mobile/android
+        run: |
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs \
+            app/build/outputs/apk/release/app-release.apk | grep SHA-1
 
       - name: Keep the APK for testing
         uses: actions/upload-artifact@v4
