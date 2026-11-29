@@ -11,6 +11,8 @@ import {
   connectAuthEmulator,
   createUserWithEmailAndPassword,
   getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
   onAuthStateChanged,
   sendEmailVerification,
   setPersistence,
@@ -89,7 +91,10 @@ function ensureFirebase(): {
 } {
   if (!appInstance) {
     appInstance = initializeApp(firebaseConfig);
-    authInstance = getAuth(appInstance);
+    // getAuth() loads browser pop-up helpers that hang inside the iOS app's web view.
+    authInstance = isNativeApp()
+      ? initializeAuth(appInstance, { persistence: indexedDBLocalPersistence })
+      : getAuth(appInstance);
     try {
       dbInstance = initializeFirestore(appInstance, {
         localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
@@ -98,7 +103,9 @@ function ensureFirebase(): {
       dbInstance = getFirestore(appInstance);
     }
     fnInstance = getFunctions(appInstance, 'asia-south1');
-    void setPersistence(authInstance, browserLocalPersistence).catch(() => {});
+    if (!isNativeApp()) {
+      void setPersistence(authInstance, browserLocalPersistence).catch(() => {});
+    }
 
     // Task 3.6: Initialize App Check when reCAPTCHA Enterprise key is configured
     const recaptchaKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY as
