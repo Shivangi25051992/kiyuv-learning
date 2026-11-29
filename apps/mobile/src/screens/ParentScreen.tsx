@@ -1,27 +1,68 @@
-import { PIN_LENGTH } from '@kiyuv/shared';
+import { PIN_LENGTH, TRIES_CHOICES } from '@kiyuv/shared';
 import type { User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Linking, ScrollView, Share, StyleSheet, Text, TextInput } from 'react-native';
 import {
+  addChild,
+  createPin,
+  deleteMyAccount,
+  exportMyData,
   hasPin,
   loadChildren,
+  removeChild,
+  setMaxTries,
   signInParent,
   signOutParent,
   unlockWithPin,
+  updateChild,
   watchParent,
+  type ChildInput,
 } from '../account';
 import type { CloudKid } from '../cloudKid';
-import { BackButton, TapCard, colors, text } from '../ui';
+import { BackButton, Choice, TapCard, colors, text } from '../ui';
+import { ChildForm } from './ChildForm';
 
 interface Props {
   onPickChild: (child: CloudKid) => void;
+  onGroups: (children: CloudKid[]) => void;
   onBack: () => void;
 }
 
-export function ParentScreen({ onPickChild, onBack }: Props) {
+type Editing = { kind: 'new' } | { kind: 'edit'; child: CloudKid } | null;
+
+const SITE = 'https://kiyuv-learning.web.app';
+
+function Button({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <TapCard label={label} onPress={onPress} disabled={disabled}>
+      <Text style={styles.action}>{label}</Text>
+    </TapCard>
+  );
+}
+
+function PinInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <TextInput
+      accessibilityLabel="Parent PIN"
+      style={styles.pin}
+      value={value}
+      onChangeText={(next) => onChange(next.replace(/\D/g, ''))}
+      keyboardType="number-pad"
+      secureTextEntry
+      maxLength={PIN_LENGTH}
+      placeholder="Parent PIN (6 numbers)"
+    />
+  );
+}
+
+export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
   const [user, setUser] = useState<User | null>(null);
+  const [needsPin, setNeedsPin] = useState(false);
   const [pin, setPin] = useState('');
   const [children, setChildren] = useState<CloudKid[] | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [managing, setManaging] = useState(false);
+  const [deleteWord, setDeleteWord] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -29,8 +70,9 @@ export function ParentScreen({ onPickChild, onBack }: Props) {
     () =>
       watchParent((next) => {
         setUser(next);
-        setChildren(null);
         setPin('');
+        if (!next) setChildren(null);
+        if (next) hasPin(next.uid).then((has) => setNeedsPin(!has)).catch(() => {});
       }),
     [],
   );
@@ -47,80 +89,139 @@ export function ParentScreen({ onPickChild, onBack }: Props) {
     }
   };
 
+  const reload = async (uid: string) => setChildren(await loadChildren(uid));
+
+  /** Changes need a PIN entered in the last five minutes, which the server checks. */
   const unlock = () =>
     run(async () => {
       if (!user) return;
-      if (!(await hasPin(user.uid))) {
-        setMessage('Set your parent PIN on the website first, then come back.');
-        return;
+      if (needsPin) {
+        await createPin(pin);
+        setNeedsPin(false);
+      } else {
+        const result = await unlockWithPin(pin);
+        if (!result.ok) {
+          setPin('');
+          setMessage('That PIN did not work. Please check it and try again.');
+          return;
+        }
       }
-      const result = await unlockWithPin(pin);
       setPin('');
-      if (!result.ok) {
-        setMessage('That PIN did not work. Please check it and try again.');
-        return;
-      }
-      setChildren(await loadChildren(user.uid));
+      await reload(user.uid);
+    });
+
+  const save = (input: ChildInput) =>
+    run(async () => {
+      if (!user || !children || !editing) return;
+      if (editing.kind === 'new') await addChild(user.uid, children, input);
+      else await updateChild(user.uid, editing.child.kidId, input, input.country !== editing.child.country);
+      setEditing(null);
+      await reload(user.uid);
     });
 
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <BackButton onPress={onBack} />
       <Text style={text.title}>For parents</Text>
-
-      {!user && (
-        <TapCard label="Sign in with Google" disabled={busy} onPress={() => run(signInParent)}>
-          <Text style={styles.action}>Sign in with Google</Text>
-        </TapCard>
-      )}
-
-      {user && <Text style={text.body}>Signed in as {user.email}</Text>}
-
-      {user && !children && (
-        <>
-          <TextInput
-            accessibilityLabel="Parent PIN"
-            style={styles.pin}
-            value={pin}
-            onChangeText={(value) => setPin(value.replace(/\D/g, ''))}
-            keyboardType="number-pad"
-            secureTextEntry
-            maxLength={PIN_LENGTH}
-            placeholder="Parent PIN"
-          />
-          <TapCard label="Unlock" disabled={busy || pin.length !== PIN_LENGTH} onPress={unlock}>
-            <Text style={styles.action}>Unlock</Text>
-          </TapCard>
-        </>
-      )}
-
-      {children?.length === 0 && (
-        <Text style={text.body}>No child profiles yet. Add one on the website.</Text>
-      )}
-      {children?.map((child) => (
-        <TapCard key={child.kidId} label={child.nickname} onPress={() => onPickChild(child)}>
-          <Text style={styles.child}>
-            {child.avatar} {child.nickname} · age {child.age} · ⭐ {child.progress.stars}
-          </Text>
-        </TapCard>
-      ))}
-      {children && (
-        <Text style={text.body}>Preview: play in this app is not yet saved back to your account.</Text>
-      )}
-
-      {busy && <Text style={text.body}>Please wait…</Text>}
       {message !== '' && (
         <Text style={styles.message} accessibilityLiveRegion="polite">
           {message}
         </Text>
       )}
+      {busy && <Text style={text.body}>Please wait…</Text>}
 
-      {user && (
-        <TapCard label="Sign out" disabled={busy} onPress={() => run(signOutParent)}>
-          <Text style={styles.action}>Sign out</Text>
-        </TapCard>
+      {!user && <Button label="Sign in with Google" disabled={busy} onPress={() => run(signInParent)} />}
+      {user && <Text style={text.body}>Signed in as {user.email}</Text>}
+
+      {user && !children && (
+        <>
+          {needsPin && <Text style={text.body}>Choose a new parent PIN. Keep it from children.</Text>}
+          <PinInput value={pin} onChange={setPin} />
+          <Button label={needsPin ? 'Save PIN' : 'Unlock'} disabled={busy || pin.length !== PIN_LENGTH} onPress={unlock} />
+        </>
       )}
+
+      {editing && (
+        <ChildForm
+          initial={editing.kind === 'edit' ? editing.child : undefined}
+          busy={busy}
+          onSave={save}
+          onCancel={() => setEditing(null)}
+        />
+      )}
+
+      {children && !editing && (
+        <>
+          <Text style={styles.heading}>Who is playing?</Text>
+          {children.map((child) => (
+            <TapCard key={child.kidId} label={`Play as ${child.nickname}`} onPress={() => onPickChild(child)}>
+              <Text style={styles.child}>
+                {child.avatar} {child.nickname} · age {child.age} · ⭐ {child.progress.stars}
+              </Text>
+            </TapCard>
+          ))}
+          <Button label={managing ? 'Close settings' : '⚙️ Parent settings'} onPress={() => setManaging(!managing)} />
+        </>
+      )}
+
+      {user && children && managing && !editing && (
+        <>
+          <Text style={text.body}>If a change is refused, close this screen and enter your PIN again.</Text>
+          {children.map((child) => (
+            <ChildSettings
+              key={child.kidId}
+              child={child}
+              busy={busy}
+              onEdit={() => setEditing({ kind: 'edit', child })}
+              onTries={(tries) => run(async () => { await setMaxTries(user.uid, child.kidId, tries); await reload(user.uid); })}
+              onRemove={() => run(async () => { await removeChild(user.uid, child.kidId); await reload(user.uid); })}
+            />
+          ))}
+          <Button label="➕ Add a child" disabled={children.length >= 6} onPress={() => setEditing({ kind: 'new' })} />
+          <Button label="👥 Family groups" onPress={() => onGroups(children)} />
+          <Button label="⬇️ Download my data" disabled={busy} onPress={() => run(async () => { await Share.share({ message: await exportMyData() }); })} />
+          <Button label="Privacy policy" onPress={() => void Linking.openURL(`${SITE}/privacy.html`)} />
+          <Button label="Terms of use" onPress={() => void Linking.openURL(`${SITE}/terms.html`)} />
+          <Text style={styles.heading}>Delete my account</Text>
+          <Text style={text.body}>This permanently removes your account, every child and all progress. Type DELETE to confirm.</Text>
+          <TextInput accessibilityLabel="Type DELETE" style={styles.pin} value={deleteWord} onChangeText={setDeleteWord} autoCapitalize="characters" placeholder="DELETE" />
+          <Button label="Delete my account" disabled={busy || deleteWord !== 'DELETE'} onPress={() => run(async () => { await deleteMyAccount(); setDeleteWord(''); setManaging(false); })} />
+        </>
+      )}
+
+      {user && !editing && <Button label="Sign out" disabled={busy} onPress={() => run(signOutParent)} />}
     </ScrollView>
+  );
+}
+
+interface ChildSettingsProps {
+  child: CloudKid;
+  busy: boolean;
+  onEdit: () => void;
+  onTries: (tries: number) => void;
+  onRemove: () => void;
+}
+
+function ChildSettings({ child, busy, onEdit, onTries, onRemove }: ChildSettingsProps) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <Text style={styles.heading}>
+        {child.avatar} {child.nickname}
+      </Text>
+      <Choice
+        label="Tries per question"
+        value={child.maxTries}
+        onChange={onTries}
+        options={TRIES_CHOICES.map((n) => ({ value: n as number, label: n === 0 ? 'No limit' : String(n) }))}
+      />
+      <Button label={`Edit ${child.nickname}`} disabled={busy} onPress={onEdit} />
+      <Button
+        label={confirming ? `Tap again to remove ${child.nickname}` : `Remove ${child.nickname}`}
+        disabled={busy}
+        onPress={() => (confirming ? onRemove() : setConfirming(true))}
+      />
+    </>
   );
 }
 
@@ -132,11 +233,12 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.border,
     backgroundColor: colors.card,
-    fontSize: 22,
+    fontSize: 20,
     textAlign: 'center',
     color: colors.text,
   },
-  action: { fontSize: 19, fontWeight: '800', color: colors.primary },
+  heading: { fontSize: 19, fontWeight: '800', color: colors.text },
+  action: { fontSize: 17, fontWeight: '800', color: colors.primary, textAlign: 'center' },
   child: { fontSize: 18, fontWeight: '700', color: colors.text },
   message: { fontSize: 16, textAlign: 'center', color: colors.text },
 });

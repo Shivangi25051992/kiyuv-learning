@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 export const colors = {
   background: '#fff7fb',
@@ -62,4 +62,38 @@ const styles = StyleSheet.create({
   pressed: { transform: [{ scale: 0.97 }] },
   back: { alignSelf: 'flex-start', minHeight: 48, paddingVertical: 8 },
   backText: { fontSize: 17, fontWeight: '700', color: colors.primary },
+  choice: { gap: 6 },
+  choiceLabel: { fontSize: 16, fontWeight: '700', color: colors.text },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 48, minWidth: 48, padding: 10 },
+  chipOn: { borderColor: colors.primary, backgroundColor: '#dbe7ff' },
+  chipText: { fontSize: 15, color: colors.text },
 });
+
+interface ChoiceProps<T extends string | number> {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}
+
+/** A row of chips where one is selected. */
+export function Choice<T extends string | number>({ label, options, value, onChange }: ChoiceProps<T>) {
+  return (
+    <View style={styles.choice} accessibilityLabel={label}>
+      <Text style={styles.choiceLabel}>{label}</Text>
+      <View style={styles.chips}>
+        {options.map((option) => (
+          <TapCard
+            key={option.value}
+            label={`${label}: ${option.label}${option.value === value ? ', selected' : ''}`}
+            onPress={() => onChange(option.value)}
+            style={[styles.chip, option.value === value && styles.chipOn]}
+          >
+            <Text style={styles.chipText}>{option.label}</Text>
+          </TapCard>
+        ))}
+      </View>
+    </View>
+  );
+}

@@ -6,18 +6,30 @@ import { BackButton, TapCard, colors, text } from '../ui';
 
 interface Props {
   topicId: string;
+  /** Wrong answers allowed per question, set by a parent. 0 means unlimited. */
+  maxTries: number;
+  /** Called when a round ends with its first-try score. */
+  onFinish: (score: number) => void;
   /** Called once for each question answered correctly, with the round's score so far. */
   onCorrect: (topicId: string, roundScore: number) => void;
   onWrong: (topicId: string) => void;
   onBack: () => void;
 }
 
-export function QuizScreen({ topicId, onCorrect, onWrong, onBack }: Props) {
+export function QuizScreen({ topicId, maxTries, onFinish, onCorrect, onWrong, onBack }: Props) {
   const [round, setRound] = useState(() => startRound(topicId));
   const question = round.questions[round.index];
 
   // Stops the voice when the question changes or the screen closes.
   useEffect(() => stopSpeaking, [round.index]);
+
+  const blocked = maxTries > 0 && !round.solved && round.missed.length >= maxTries;
+
+  const goNext = (from: typeof round) => {
+    const next = nextQuestion(from);
+    setRound(next);
+    if (isFinished(next)) onFinish(next.score);
+  };
 
   const handleAnswer = (value: string) => {
     const next = answer(round, value);
@@ -72,7 +84,7 @@ export function QuizScreen({ topicId, onCorrect, onWrong, onBack }: Props) {
             <TapCard
               key={option.value}
               label={option.label || option.value}
-              disabled={round.solved || isWrongPick}
+              disabled={round.solved || isWrongPick || blocked}
               onPress={() => handleAnswer(option.value)}
               style={[isRight && styles.right, isWrongPick && styles.wrong]}
             >
@@ -88,14 +100,25 @@ export function QuizScreen({ topicId, onCorrect, onWrong, onBack }: Props) {
         })}
       </View>
 
-      {!round.solved && round.missed.length > 0 ? (
+      {blocked ? (
+        <>
+          <Text style={text.body} accessibilityLiveRegion="polite">
+            Ask a grown-up to help with this one.
+          </Text>
+          <TapCard label="Skip this question" onPress={() => goNext({ ...round, solved: true })}>
+            <Text style={styles.action}>Skip →</Text>
+          </TapCard>
+        </>
+      ) : null}
+
+      {!blocked && !round.solved && round.missed.length > 0 ? (
         <Text style={text.body} accessibilityLiveRegion="polite">
           Not quite. Try again!
         </Text>
       ) : null}
 
       {round.solved ? (
-        <TapCard label="Next" onPress={() => setRound(nextQuestion)}>
+        <TapCard label="Next" onPress={() => goNext(round)}>
           <Text style={styles.action}>Next →</Text>
         </TapCard>
       ) : null}

@@ -1,6 +1,13 @@
+import { isCleared } from '@kiyuv/content';
 import { describe, expect, it } from 'vitest';
-import { evaluateEarnedBadgeIds, isCleared } from '@kiyuv/content';
-import { EMPTY_PROGRESS, parseProgress, recordCorrect, recordWrong } from './progress';
+import {
+  badgesFor,
+  EMPTY_PROGRESS,
+  mergeProgress,
+  parseProgress,
+  recordCorrect,
+  recordWrong,
+} from './progress';
 
 describe('mobile progress', () => {
   it('clears a topic at seven first-try answers and adds stars', () => {
@@ -25,9 +32,22 @@ describe('mobile progress', () => {
     progress = recordWrong(progress, 'y-add-e');
     expect(progress.streak).toBe(0);
     expect(progress.bestStreak).toBe(3);
-    expect(progress.topics['y-add-e']?.p).toBe(4);
-    const earned = evaluateEarnedBadgeIds({ ...progress, topics: { ...progress.topics } });
-    expect(earned).toContain('streak3');
+    expect(badgesFor(progress)).toContain('streak3');
+  });
+
+  it('never loses what either device earned when merging', () => {
+    const phone = recordCorrect(EMPTY_PROGRESS, 'primary', 'y-add-e', 5);
+    const web = recordCorrect(EMPTY_PROGRESS, 'primary', 'y-sub-e', 9);
+    const merged = mergeProgress(phone, { ...web, stars: 40 });
+    expect(merged.stars).toBe(40);
+    expect(merged.topics['y-add-e']?.b).toBe(5);
+    expect(merged.topics['y-sub-e']?.b).toBe(9);
+  });
+
+  it('lets a parent reset win over an older copy on the phone', () => {
+    const phone = recordCorrect(EMPTY_PROGRESS, 'primary', 'y-add-e', 9);
+    const reset = { ...EMPTY_PROGRESS, resetEpoch: 1 };
+    expect(mergeProgress(phone, reset)).toEqual(reset);
   });
 
   it('survives a round trip and drops damaged data', () => {

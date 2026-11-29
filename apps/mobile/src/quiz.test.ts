@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CURRICULUM, PATHWAYS, TOPIC_LEVEL } from '@kiyuv/content';
+import { COURSES, CURRICULUM, PATHWAYS, TOPIC_LEVEL } from '@kiyuv/content';
 import { answer, isFinished, nextQuestion, ROUND_LENGTH, startRound } from './quiz';
 
 describe('mobile quiz round', () => {
@@ -45,6 +45,13 @@ describe('mobile quiz round', () => {
           `${pathway}/${id}`,
         ).toContain(question.correctValue);
       }
+    }
+  });
+
+  it('can ask a question from every free course', () => {
+    for (const course of COURSES.filter((c) => c.free)) {
+      const question = startRound(course.id).questions[0]!;
+      expect(question.options.map((o) => o.value), course.id).toContain(question.correctValue);
     }
   });
 });

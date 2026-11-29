@@ -3,94 +3,163 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  DAILY_BONUS_STARS,
+  dailyRunFor,
+} from '../client/src/features/learn/dailyChallenge';
+import { markDailyDone } from '../client/src/features/learn/dailyState';
 import type { CloudKid } from './src/cloudKid';
+import type { Route } from './src/routes';
 import { AgeScreen } from './src/screens/AgeScreen';
+import { CoursesScreen } from './src/screens/CoursesScreen';
 import { CreditsScreen } from './src/screens/CreditsScreen';
+import { GroupsScreen } from './src/screens/GroupsScreen';
+import { HabitsScreen } from './src/screens/HabitsScreen';
+import { LearnScreen } from './src/screens/LearnScreen';
 import { ParentScreen } from './src/screens/ParentScreen';
 import { PlayScreen } from './src/screens/PlayScreen';
-import { StoriesScreen } from './src/screens/StoriesScreen';
 import { QuizScreen } from './src/screens/QuizScreen';
-import { TopicsScreen } from './src/screens/TopicsScreen';
+import { StoriesScreen } from './src/screens/StoriesScreen';
 import { TrophiesScreen } from './src/screens/TrophiesScreen';
+import { prepareStorage } from './src/storage';
 import { colors } from './src/ui';
-import { useProgress } from './src/useProgress';
+import { useProgress, type SyncState } from './src/useProgress';
+
+const PASS_SCORE = 7;
+
+const SYNC_TEXT: Record<SyncState, string> = {
+  local: 'Saved on this phone only.',
+  saved: 'Saved to your account.',
+  waiting: 'Saving soon…',
+  failed: 'Not saved to your account yet. A parent can unlock again to save.',
+};
 
 export default function App() {
-  const [age, setAge] = useState<number | null>(null);
+  const [ready, setReady] = useState(false);
+  const [stack, setStack] = useState<readonly Route[]>([{ name: 'home' }]);
+  const [age, setAge] = useState(5);
   const [child, setChild] = useState<CloudKid | null>(null);
-  const [page, setPage] = useState<'play' | 'stories' | 'parent' | 'credits' | null>(null);
-  const [topicId, setTopicId] = useState<string | null>(null);
-  const [showTrophies, setShowTrophies] = useState(false);
-  const pathway = pathwayOf({ age: age ?? 4 });
-  const { progress, addCorrect, addWrong } = useProgress(
-    pathway,
-    child?.owner,
-    child?.progress,
-  );
+  const [kids, setKids] = useState<CloudKid[]>([]);
+  const route = stack[stack.length - 1]!;
+  const pathway = pathwayOf({ age });
+  const { progress, sync, addCorrect, addWrong, addBonus } = useProgress(pathway, child);
+  const storeKey = child ? child.owner : `guest.${pathway}`;
+
+  const open = (next: Route) => setStack((s) => [...s, next]);
+  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  const goHome = () => {
+    setStack([{ name: 'home' }]);
+    setChild(null);
+  };
+  const startAs = (years: number) => {
+    setAge(years);
+    open(years <= 3 ? { name: 'play' } : { name: 'learn' });
+  };
+
+  useEffect(() => {
+    prepareStorage().finally(() => setReady(true));
+  }, []);
 
   // Android's back button steps back one screen before it leaves the app.
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (page !== null) setPage(null);
-      else if (showTrophies) setShowTrophies(false);
-      else if (topicId !== null) setTopicId(null);
-      else if (age !== null) {
-        setAge(null);
-        setChild(null);
-      }
-      else return false;
+      if (stack.length <= 1) return false;
+      setStack(stack.slice(0, -1));
       return true;
     });
     return () => subscription.remove();
-  }, [age, topicId, showTrophies, page]);
+  }, [stack]);
 
-  const home = () => setPage(null);
-  const leaveChild = () => {
-    setAge(null);
-    setChild(null);
+  const finishRound = (id: string, score: number) => {
+    if (score < PASS_SCORE) return;
+    const run = dailyRunFor(storeKey, id, () => markDailyDone(storeKey));
+    if (!run) return;
+    run.onComplete();
+    addBonus(DAILY_BONUS_STARS);
   };
-  const pickChild = (next: CloudKid) => {
-    setChild(next);
-    setAge(next.age);
-    setPage(null);
+
+  const screen = () => {
+    switch (route.name) {
+      case 'home':
+        return (
+          <AgeScreen
+            onPick={(years) => {
+              setChild(null);
+              startAs(years);
+            }}
+            onOpen={(page) => open({ name: page })}
+          />
+        );
+      case 'play':
+        return <PlayScreen onBack={back} />;
+      case 'habits':
+        return <HabitsScreen onStories={() => open({ name: 'stories' })} onBack={back} />;
+      case 'stories':
+        return <StoriesScreen onBack={back} />;
+      case 'credits':
+        return <CreditsScreen onBack={back} />;
+      case 'parent':
+        return (
+          <ParentScreen
+            onBack={goHome}
+            onPickChild={(next) => {
+              setChild(next);
+              startAs(next.age);
+            }}
+            onGroups={(list) => {
+              setKids(list);
+              open({ name: 'groups' });
+            }}
+          />
+        );
+      case 'groups':
+        return <GroupsScreen kids={kids} onBack={back} />;
+      default:
+        break;
+    }
+    if (!progress) return <ActivityIndicator size="large" color={colors.primary} />;
+    switch (route.name) {
+      case 'learn':
+        return (
+          <LearnScreen
+            age={age}
+            name={child?.nickname ?? 'friend'}
+            storeKey={storeKey}
+            progress={progress}
+            status={SYNC_TEXT[sync]}
+            onOpen={open}
+            onBack={back}
+          />
+        );
+      case 'trophies':
+        return <TrophiesScreen progress={progress} onBack={back} />;
+      case 'courses':
+        return (
+          <CoursesScreen age={age} onBack={back} onPick={(id) => open({ name: 'quiz', id })} />
+        );
+      case 'quiz': {
+        return (
+          <QuizScreen
+            key={route.id}
+            topicId={route.id}
+            maxTries={child?.maxTries ?? 0}
+            onCorrect={addCorrect}
+            onWrong={addWrong}
+            onFinish={(score) => finishRound(route.id, score)}
+            onBack={back}
+          />
+        );
+      }
+      default:
+        return null;
+    }
   };
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.app}>
         <StatusBar style="dark" />
-        {page === 'play' ? (
-          <PlayScreen onBack={home} />
-        ) : page === 'stories' ? (
-          <StoriesScreen onBack={home} />
-        ) : page === 'parent' ? (
-          <ParentScreen onPickChild={pickChild} onBack={home} />
-        ) : page === 'credits' ? (
-          <CreditsScreen onBack={home} />
-        ) : age !== null && age <= 3 ? (
-          <PlayScreen onBack={leaveChild} />
-        ) : age === null ? (
-          <AgeScreen onPick={setAge} onOpen={setPage} />
-        ) : progress === null ? (
-          <ActivityIndicator size="large" color={colors.primary} />
-        ) : showTrophies ? (
-          <TrophiesScreen progress={progress} onBack={() => setShowTrophies(false)} />
-        ) : topicId === null ? (
-          <TopicsScreen
-            pathway={pathway}
-            progress={progress}
-            onPick={setTopicId}
-            onTrophies={() => setShowTrophies(true)}
-            onBack={leaveChild}
-          />
-        ) : (
-          <QuizScreen
-            topicId={topicId}
-            onCorrect={addCorrect}
-            onWrong={addWrong}
-            onBack={() => setTopicId(null)}
-          />
-        )}
+        {ready ? screen() : <ActivityIndicator size="large" color={colors.primary} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );

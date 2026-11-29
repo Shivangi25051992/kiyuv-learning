@@ -6,12 +6,12 @@ const AGES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 interface Props {
   onPick: (age: number) => void;
-  onOpen: (page: 'play' | 'stories' | 'parent' | 'credits') => void;
+  onOpen: (page: 'play' | 'habits' | 'parent' | 'credits') => void;
 }
 
 const PAGES = [
   { id: 'play', label: '🎈 Play time' },
-  { id: 'stories', label: '🤝 What would you do?' },
+  { id: 'habits', label: '🧼 Good habits' },
   { id: 'parent', label: '👪 For parents (sign in)' },
   { id: 'credits', label: 'ℹ️ Credits' },
 ] as const;
@@ -33,7 +33,7 @@ export function AgeScreen({ onPick, onOpen }: Props) {
           <Text style={styles.link}>{page.label}</Text>
         </TapCard>
       ))}
-      <Text style={styles.note}>Test version. Progress is saved on this phone only.</Text>
+      <Text style={styles.note}>Test version. A parent can sign in to save progress.</Text>
     </ScrollView>
   );
 }

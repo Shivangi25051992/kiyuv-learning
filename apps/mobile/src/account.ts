@@ -1,16 +1,36 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  computeAgeBand,
+  nextAvailableKidId,
+  suggestTrack,
+  type FavColor,
+  type KidId,
+  type VerifyPinResponse,
+} from '@kiyuv/shared';
+import * as Crypto from 'expo-crypto';
+import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithCredential,
   signOut,
   type User,
 } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import type { VerifyPinResponse } from '@kiyuv/shared';
 import { parseCloudKid, type CloudKid } from './cloudKid';
 import { auth, db, functions } from './firebase';
+import { forgetFamilyNotes } from './storage';
+import { badgesFor, EMPTY_PROGRESS, mergeProgress, toProgress, type Progress } from './progress';
 
 const WEB_CLIENT_ID = '312015583553-vpg9pnj1q4vvgm0jjktanena2ob4glh1.apps.googleusercontent.com';
 
@@ -27,6 +47,13 @@ function googleSignin() {
   }
 }
 
+async function call<T>(name: string, data: Record<string, unknown> = {}): Promise<T> {
+  const fn = httpsCallable<Record<string, unknown>, T>(functions, name);
+  return (await fn(data)).data;
+}
+
+export const currentUid = (): string | null => auth.currentUser?.uid ?? null;
+
 export const watchParent = (onChange: (user: User | null) => void): (() => void) =>
   onAuthStateChanged(auth, onChange);
 
@@ -39,12 +66,17 @@ export async function signInParent(): Promise<void> {
   await signInWithCredential(auth, GoogleAuthProvider.credential(result.data.idToken));
 }
 
+/** Removes everything this family saved on the phone. */
+async function wipeFamilyData(uid: string): Promise<void> {
+  const keys = await AsyncStorage.getAllKeys();
+  const mine = keys.filter((key) => key.startsWith('kiyuv.') && key.includes(uid));
+  await AsyncStorage.multiRemove(mine);
+  forgetFamilyNotes(uid);
+}
+
 export async function signOutParent(): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (uid) {
-    const keys = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(`kiyuv.progress.${uid}.`)));
-  }
+  const uid = currentUid();
+  if (uid) await wipeFamilyData(uid);
   await signOut(auth);
   try {
     await googleSignin().signOut();
@@ -55,10 +87,17 @@ export async function signOutParent(): Promise<void> {
 
 /** Checks the PIN on the server, which also unlocks the family's data for this session. */
 export async function unlockWithPin(pin: string): Promise<VerifyPinResponse> {
-  const call = httpsCallable<{ pin: string }, VerifyPinResponse>(functions, 'verifyPin');
-  const { data } = await call({ pin });
+  const data = await call<VerifyPinResponse>('verifyPin', { pin });
   if (data.ok) await auth.currentUser?.getIdToken(true);
   return data;
+}
+
+/** First-time PIN. The server asks for a sign-in from the last few minutes. */
+export async function createPin(pin: string): Promise<void> {
+  await signInParent();
+  const data = await call<{ ok: boolean }>('setPin', { pin });
+  if (!data.ok) throw new Error('The PIN could not be saved. Please try another one.');
+  await auth.currentUser?.getIdToken(true);
 }
 
 export async function hasPin(uid: string): Promise<boolean> {
@@ -69,8 +108,115 @@ export async function hasPin(uid: string): Promise<boolean> {
 export async function loadChildren(uid: string): Promise<CloudKid[]> {
   const snap = await getDocs(collection(db, 'users', uid, 'kids'));
   return snap.docs
-    .map((d) => parseCloudKid(d.id, d.data()))
+    .map((d) => parseCloudKid(uid, d.id, d.data()))
     .filter((kid): kid is CloudKid => kid !== null)
-    .map((kid) => ({ ...kid, owner: `${uid}.${kid.kidId}` }))
     .sort((a, b) => a.kidId.localeCompare(b.kidId));
+}
+
+/**
+ * Saves progress only. Profile fields, the encrypted name and group sharing are never
+ * written here, so playing cannot overwrite them.
+ */
+export async function pushProgress(uid: string, kidId: string, local: Progress): Promise<Progress> {
+  const ref = doc(db, 'users', uid, 'kids', kidId);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return local;
+    const remote = toProgress(snap.data());
+    const merged = mergeProgress(local, remote);
+    // A reset on another device wins: take it and write nothing.
+    if (merged === remote) return remote;
+    const saved: unknown = snap.data()['badges'];
+    const badges = [...new Set([...(Array.isArray(saved) ? saved : []), ...badgesFor(merged)])];
+    tx.update(ref, {
+      stars: merged.stars,
+      streak: merged.streak,
+      bestStreak: merged.bestStreak,
+      totalCorrect: merged.totalCorrect,
+      totalWrong: merged.totalWrong,
+      topics: merged.topics,
+      badges: badges.slice(0, 100),
+      updatedAt: serverTimestamp(),
+    });
+    return merged;
+  });
+}
+
+export interface ChildInput {
+  nickname: string;
+  age: number;
+  avatar: string;
+  favColor: FavColor;
+  country: string;
+}
+
+const profileFields = (input: ChildInput) => ({
+  nickname: input.nickname.trim(),
+  age: input.age,
+  avatar: input.avatar,
+  favColor: input.favColor,
+  country: input.country,
+  ageBand: computeAgeBand(input.age),
+  track: suggestTrack(input.age),
+});
+
+export async function addChild(
+  uid: string,
+  existing: readonly CloudKid[],
+  input: ChildInput,
+): Promise<void> {
+  const kidId = nextAvailableKidId(existing.map((k) => k.kidId));
+  if (!kidId) throw new Error('A family can have up to six children.');
+  const childId = Array.from(Crypto.getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
+  const user = await getDoc(doc(db, 'users', uid));
+  const { stars, streak, bestStreak, totalCorrect, totalWrong, topics } = EMPTY_PROGRESS;
+  await setDoc(doc(db, 'users', uid, 'kids', kidId), {
+    ...profileFields(input),
+    state: '',
+    nameEnc: '',
+    childId,
+    stars,
+    streak,
+    bestStreak,
+    totalCorrect,
+    totalWrong,
+    topics,
+    badges: [],
+    resetEpoch: toProgress(user.data()).resetEpoch,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export const updateChild = (
+  uid: string,
+  kidId: KidId,
+  input: ChildInput,
+  countryChanged: boolean,
+): Promise<void> =>
+  updateDoc(doc(db, 'users', uid, 'kids', kidId), {
+    ...profileFields(input),
+    // A state or region belongs to its country, so a new country clears it.
+    ...(countryChanged ? { state: '' } : {}),
+    updatedAt: serverTimestamp(),
+  });
+
+export const setMaxTries = (uid: string, kidId: KidId, maxTries: number): Promise<void> =>
+  updateDoc(doc(db, 'users', uid, 'kids', kidId), { maxTries, updatedAt: serverTimestamp() });
+
+export const removeChild = (uid: string, kidId: KidId): Promise<void> =>
+  deleteDoc(doc(db, 'users', uid, 'kids', kidId));
+
+export const exportMyData = async (): Promise<string> =>
+  JSON.stringify(await call<unknown>('exportMyData'), null, 2);
+
+export async function deleteMyAccount(): Promise<void> {
+  const uid = currentUid();
+  await call('deleteAccount');
+  if (uid) await wipeFamilyData(uid);
+  await signOut(auth).catch(() => {});
+  try {
+    await googleSignin().signOut();
+  } catch {
+    // The account is already gone.
+  }
 }

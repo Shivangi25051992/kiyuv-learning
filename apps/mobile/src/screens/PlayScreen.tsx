@@ -15,6 +15,25 @@ import {
 import { HOME_THINGS, SKY_THINGS, WEATHER } from '../../../client/src/features/toddler/playMore';
 import { playClip, stopSound } from '../sounds';
 import { BackButton, TapCard, colors, text } from '../ui';
+import {
+  Balloons,
+  ColourSplash,
+  CountApples,
+  FindMyBody,
+  Opposites,
+  Peekaboo,
+  Shapes,
+} from './playGames';
+
+const GAMES = [
+  { name: 'Peekaboo presents', emoji: '🎁', Game: Peekaboo },
+  { name: 'Pop the balloons', emoji: '🎈', Game: Balloons },
+  { name: 'Count with me', emoji: '🍎', Game: CountApples },
+  { name: 'Colour splash', emoji: '🎨', Game: ColourSplash },
+  { name: 'Dance shapes', emoji: '🔷', Game: Shapes },
+  { name: 'Big and small', emoji: '🐘', Game: Opposites },
+  { name: 'Where is my nose?', emoji: '👃', Game: FindMyBody },
+] as const;
 
 interface Board {
   name: string;
@@ -51,6 +70,7 @@ const BOARDS: Board[] = [
 export function PlayScreen({ onBack }: { onBack: () => void }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [caption, setCaption] = useState('');
+  const [game, setGame] = useState<(typeof GAMES)[number] | null>(null);
 
   useEffect(() => stopSound, [board]);
 
@@ -58,6 +78,16 @@ export function PlayScreen({ onBack }: { onBack: () => void }) {
     setCaption('');
     setBoard(next);
   };
+
+  if (game) {
+    return (
+      <ScrollView contentContainerStyle={styles.page}>
+        <BackButton onPress={() => setGame(null)} />
+        <Text style={text.title}>{game.name}</Text>
+        <game.Game />
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -87,6 +117,12 @@ export function PlayScreen({ onBack }: { onBack: () => void }) {
         </>
       ) : (
         <View style={styles.grid}>
+          {GAMES.map((g) => (
+            <TapCard key={g.name} label={g.name} style={styles.tile} onPress={() => setGame(g)}>
+              <Text style={styles.emoji}>{g.emoji}</Text>
+              <Text style={styles.name}>{g.name}</Text>
+            </TapCard>
+          ))}
           {BOARDS.map((b) => (
             <TapCard key={b.name} label={b.name} style={styles.tile} onPress={() => open(b)}>
               <Text style={styles.emoji}>{b.emoji}</Text>
