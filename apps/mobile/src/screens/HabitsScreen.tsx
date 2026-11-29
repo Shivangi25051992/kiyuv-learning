@@ -17,6 +17,7 @@ import {
 } from '../../../client/src/features/habits/sequences';
 import { speak } from '../speak';
 import { BackButton, TapCard, colors, text } from '../ui';
+import { Breathe, CrossRoad, Heart } from './bodyHabits';
 
 const mixed = <T,>(items: readonly T[]): T[] =>
   items
@@ -177,6 +178,9 @@ const ACTIVITIES = [
   },
   { name: '♻️ Recycle sort', view: () => <Sorter items={rubbish} choices={[...BINS]} /> },
   { name: '🌱 Grow a plant', view: () => <GrowPlant /> },
+  { name: '😌 Calm breathing', view: () => <Breathe /> },
+  { name: '🚦 Cross safely', view: () => <CrossRoad /> },
+  { name: '🫀 Your heart', view: () => <Heart /> },
   { name: '🍲 How food travels', view: () => <InOrder steps={DIGEST_STEPS} /> },
   { name: '🌧️ The water cycle', view: () => <InOrder steps={WATER_STEPS} /> },
 ] as const;

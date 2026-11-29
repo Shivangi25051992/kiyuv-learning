@@ -35,7 +35,46 @@ const CLIPS: Record<string, number> = {
   train: require('../../client/public/sounds/train.mp3'),
   wolf: require('../../client/public/sounds/wolf.mp3'),
 };
+const TONES = {
+  correct: require('../assets/tones/correct.wav'),
+  streak: require('../assets/tones/streak.wav'),
+  wrong: require('../assets/tones/wrong.wav'),
+  fanfare: require('../assets/tones/fanfare.wav'),
+  bar1: require('../assets/tones/bar1.wav'),
+  bar2: require('../assets/tones/bar2.wav'),
+  bar3: require('../assets/tones/bar3.wav'),
+  bar4: require('../assets/tones/bar4.wav'),
+  bar5: require('../assets/tones/bar5.wav'),
+  bar6: require('../assets/tones/bar6.wav'),
+} as const;
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+export type Tone = keyof typeof TONES;
+
+let soundOn = true;
+export const isSoundOn = (): boolean => soundOn;
+export function setSoundOn(on: boolean): void {
+  soundOn = on;
+  if (!on) stopSound();
+}
+
+const effects = new Map<Tone, AudioPlayer>();
+
+/** Short effects are kept loaded so they start at once. */
+export function playTone(tone: Tone): void {
+  if (!soundOn) return;
+  try {
+    let player = effects.get(tone);
+    if (!player) {
+      player = createAudioPlayer(TONES[tone]);
+      effects.set(tone, player);
+    }
+    void player.seekTo(0);
+    player.play();
+  } catch {
+    // Sound effects are optional.
+  }
+}
 
 let current: AudioPlayer | null = null;
 
@@ -48,6 +87,7 @@ export function stopSound(): void {
 /** Plays a recording, or says the words when there is none or it cannot play. */
 export function playClip(clip: string | undefined, words: string): void {
   stopSound();
+  if (!soundOn) return;
   const source = clip ? CLIPS[clip] : undefined;
   if (source === undefined) {
     speak(words);

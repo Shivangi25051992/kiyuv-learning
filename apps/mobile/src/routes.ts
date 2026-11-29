@@ -3,6 +3,7 @@ export type Route =
   | { name: 'learn' }
   | { name: 'quiz'; id: string }
   | { name: 'trophies' }
+  | { name: 'wardrobe' }
   | { name: 'courses' }
   | { name: 'play' }
   | { name: 'habits' }

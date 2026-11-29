@@ -1,4 +1,4 @@
-import { evaluateEarnedBadgeIds, type Pathway } from '@kiyuv/content';
+import { CHALLENGE_ID, evaluateEarnedBadgeIds, type Pathway } from '@kiyuv/content';
 import { starsPerCorrectForTrack, TopicProgressSchema, type TopicProgress } from '@kiyuv/shared';
 import { ROUND_LENGTH } from './quiz';
 
@@ -41,6 +41,8 @@ export function recordCorrect(
     totalCorrect: progress.totalCorrect + 1,
     stars: progress.stars + starsPerCorrectForTrack(pathway === 'early' ? 'early' : 'primary'),
   };
+  // A challenge earns stars and streaks but never changes a topic's best score.
+  if (topicId === CHALLENGE_ID) return next;
   const before = progress.topics[topicId] ?? NEW_TOPIC;
   const best = Math.max(before.b, roundScore);
   return {
@@ -55,6 +57,7 @@ export function recordCorrect(
 /** A wrong tap ends the streak and counts as an attempt at the topic. */
 export function recordWrong(progress: Progress, topicId: string): Progress {
   const next = { ...progress, streak: 0, totalWrong: progress.totalWrong + 1 };
+  if (topicId === CHALLENGE_ID) return next;
   const before = progress.topics[topicId] ?? NEW_TOPIC;
   return { ...next, topics: { ...progress.topics, [topicId]: { ...before, p: before.p + 1 } } };
 }

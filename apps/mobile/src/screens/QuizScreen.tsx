@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { answer, isFinished, nextQuestion, startRound } from '../quiz';
+import { answer, fromPool, isFinished, nextQuestion, startRound } from '../quiz';
+import { playTone } from '../sounds';
 import { speak, stopSpeaking } from '../speak';
 import { BackButton, TapCard, colors, text } from '../ui';
 
 interface Props {
   topicId: string;
+  /** Topics a mixed challenge round draws from. */
+  pool?: readonly string[];
   /** Wrong answers allowed per question, set by a parent. 0 means unlimited. */
   maxTries: number;
   /** Called when a round ends with its first-try score. */
@@ -16,8 +19,9 @@ interface Props {
   onBack: () => void;
 }
 
-export function QuizScreen({ topicId, maxTries, onFinish, onCorrect, onWrong, onBack }: Props) {
-  const [round, setRound] = useState(() => startRound(topicId));
+export function QuizScreen({ topicId, pool, maxTries, onFinish, onCorrect, onWrong, onBack }: Props) {
+  const begin = () => startRound(topicId, pool ? fromPool(pool) : undefined);
+  const [round, setRound] = useState(begin);
   const question = round.questions[round.index];
 
   // Stops the voice when the question changes or the screen closes.
@@ -28,14 +32,22 @@ export function QuizScreen({ topicId, maxTries, onFinish, onCorrect, onWrong, on
   const goNext = (from: typeof round) => {
     const next = nextQuestion(from);
     setRound(next);
-    if (isFinished(next)) onFinish(next.score);
+    if (isFinished(next)) {
+      playTone('fanfare');
+      onFinish(next.score);
+    }
   };
 
   const handleAnswer = (value: string) => {
     const next = answer(round, value);
     setRound(next);
-    if (next.solved && !round.solved) onCorrect(topicId, next.score);
-    else if (next.missed.length > round.missed.length) onWrong(topicId);
+    if (next.solved && !round.solved) {
+      playTone('correct');
+      onCorrect(topicId, next.score);
+    } else if (next.missed.length > round.missed.length) {
+      playTone('wrong');
+      onWrong(topicId);
+    }
   };
 
   if (isFinished(round) || !question) {
@@ -44,7 +56,7 @@ export function QuizScreen({ topicId, maxTries, onFinish, onCorrect, onWrong, on
         <Text style={text.title}>
           ⭐ {round.score} out of {round.questions.length}
         </Text>
-        <TapCard label="Play again" onPress={() => setRound(startRound(topicId))}>
+        <TapCard label="Play again" onPress={() => setRound(begin())}>
           <Text style={styles.action}>Play again</Text>
         </TapCard>
         <BackButton onPress={onBack} />

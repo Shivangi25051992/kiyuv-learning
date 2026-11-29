@@ -35,6 +35,12 @@ describe('mobile progress', () => {
     expect(badgesFor(progress)).toContain('streak3');
   });
 
+  it('gives stars for a challenge without recording it as a topic', () => {
+    const progress = recordWrong(recordCorrect(EMPTY_PROGRESS, 'primary', 'challenge', 1), 'challenge');
+    expect(progress.stars).toBe(2);
+    expect(progress.topics).toEqual({});
+  });
+
   it('never loses what either device earned when merging', () => {
     const phone = recordCorrect(EMPTY_PROGRESS, 'primary', 'y-add-e', 5);
     const web = recordCorrect(EMPTY_PROGRESS, 'primary', 'y-sub-e', 9);

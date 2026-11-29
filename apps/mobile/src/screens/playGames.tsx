@@ -4,17 +4,20 @@ import {
   BALLOON_COLOURS,
   MAX_APPLES,
   SHAPES,
+  XYLOPHONE_COLOURS,
 } from '../../../client/src/features/toddler/playTime';
 import {
   BODY_PARTS,
   BODY_ROUNDS,
   COLOURS,
+  LAMB_BARS,
+  LAMB_SONG,
   OPPOSITES,
   PEEKABOO_COUNT,
 } from '../../../client/src/features/toddler/playData';
 import { ANIMALS, animalCaption, animalSpoken } from '../../../client/src/features/toddler/animals';
 import { speak } from '../speak';
-import { playClip } from '../sounds';
+import { playClip, playTone, type Tone } from '../sounds';
 import { TapCard, colors, text } from '../ui';
 
 const shuffled = <T,>(items: readonly T[]): T[] =>
@@ -253,7 +256,58 @@ export function Peekaboo() {
   );
 }
 
+export function Xylophone() {
+  return (
+    <View style={styles.bars}>
+      {XYLOPHONE_COLOURS.map((colour, i) => (
+        <TapCard
+          key={colour}
+          label={`Note ${i + 1}`}
+          style={[styles.bar, { backgroundColor: colour, marginHorizontal: i * 6 }]}
+          onPress={() => playTone(`bar${i + 1}` as Tone)}
+        >
+          <Text style={styles.barText}>♪</Text>
+        </TapCard>
+      ))}
+    </View>
+  );
+}
+
+/** "Mary had a little lamb": the child taps the glowing bar. */
+export function SingAlong() {
+  const [step, setStep] = useState(0);
+  const wanted = LAMB_SONG[step];
+  // The song's four bars are C, D, E and G.
+  const tones: Tone[] = ['bar1', 'bar2', 'bar3', 'bar4'];
+  return (
+    <>
+      <Text style={text.body}>
+        {wanted === undefined ? 'You played the whole song! 🌟' : 'Tap the glowing bar'}
+      </Text>
+      <View style={styles.bars}>
+        {LAMB_BARS.map((colour, i) => (
+          <TapCard
+            key={colour}
+            label={`Bar ${i + 1}${wanted === i ? ', glowing' : ''}`}
+            style={[styles.bar, { backgroundColor: colour, opacity: wanted === i ? 1 : 0.35 }]}
+            onPress={() => {
+              playTone(tones[i]!);
+              if (wanted === i) setStep(step + 1);
+            }}
+          >
+            <Text style={styles.barText}>{wanted === i ? '★' : '♪'}</Text>
+          </TapCard>
+        ))}
+      </View>
+      {wanted === undefined && <Again onPress={() => setStep(0)} />}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  bars: { gap: 8 },
+  bar: { minHeight: 64, borderWidth: 0 },
+  barText: { fontSize: 26, color: '#ffffff', fontWeight: '800' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' },
   tile: { width: '45%', minHeight: 110 },
   big: { fontSize: 56 },

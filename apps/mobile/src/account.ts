@@ -25,6 +25,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { parseCloudKid, type CloudKid } from './cloudKid';
@@ -202,6 +203,35 @@ export const updateChild = (
 
 export const setMaxTries = (uid: string, kidId: KidId, maxTries: number): Promise<void> =>
   updateDoc(doc(db, 'users', uid, 'kids', kidId), { maxTries, updatedAt: serverTimestamp() });
+
+/**
+ * Clears progress for one child. Every child moves to the next reset number, so an older
+ * copy on any device can never bring the old stars back.
+ */
+export async function resetProgress(
+  uid: string,
+  kids: readonly CloudKid[],
+  kidId: KidId,
+): Promise<void> {
+  const resetEpoch = Math.max(0, ...kids.map((k) => k.progress.resetEpoch)) + 1;
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), {
+    lastActiveDate: new Date().toISOString().slice(0, 10),
+    locale: 'en',
+    resetEpoch,
+  });
+  for (const kid of kids) {
+    const { stars, streak, bestStreak, totalCorrect, totalWrong, topics } = EMPTY_PROGRESS;
+    batch.update(doc(db, 'users', uid, 'kids', kid.kidId), {
+      ...(kid.kidId === kidId
+        ? { stars, streak, bestStreak, totalCorrect, totalWrong, topics, badges: [] }
+        : {}),
+      resetEpoch,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  await batch.commit();
+}
 
 export const removeChild = (uid: string, kidId: KidId): Promise<void> =>
   deleteDoc(doc(db, 'users', uid, 'kids', kidId));

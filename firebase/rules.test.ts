@@ -570,6 +570,13 @@ describe('Firestore Security Rules (Phase 3: real PIN enforcement)', () => {
       await assertFails(updateDoc(doc(parent('alice', 50_000), 'users/alice/kids/k2'), progressOnly()));
     });
 
+    it('resets progress only with a PIN from the last five minutes', async () => {
+      const reset = () => ({ stars: 0, streak: 0, bestStreak: 0, totalCorrect: 0, totalWrong: 0, topics: {}, badges: [], resetEpoch: 1, updatedAt: serverTimestamp() });
+      await seedKid('alice', 'k1');
+      await assertFails(updateDoc(doc(parent('alice', 3600), 'users/alice/kids/k1'), reset()));
+      await assertSucceeds(updateDoc(doc(parent('alice'), 'users/alice/kids/k1'), reset()));
+    });
+
     it('adds a child without a first name', async () => {
       await assertSucceeds(
         setDoc(doc(parent('alice'), 'users/alice/kids/k1'), {

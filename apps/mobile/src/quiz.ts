@@ -1,4 +1,8 @@
-import { generateQuestionForTopic, type GeneratedQuestion } from '@kiyuv/content';
+import { generateQuestionForTopic, pick, type GeneratedQuestion } from '@kiyuv/content';
+
+/** A generator that mixes questions from every cleared topic, for the challenge round. */
+export const fromPool = (pool: readonly string[]) => (): GeneratedQuestion =>
+  generateQuestionForTopic(pick(pool));
 
 export const ROUND_LENGTH = 10;
 const REPEAT_RETRIES = 8;

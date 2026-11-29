@@ -10,6 +10,7 @@ import {
   hasPin,
   loadChildren,
   removeChild,
+  resetProgress,
   setMaxTries,
   signInParent,
   signOutParent,
@@ -160,6 +161,20 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
               </Text>
             </TapCard>
           ))}
+          <Text style={styles.heading}>Family leaderboard</Text>
+          {[...children]
+            .sort((a, b) => b.progress.stars - a.progress.stars)
+            .map((child, index) => {
+              const { stars, bestStreak, totalCorrect, totalWrong, topics } = child.progress;
+              const asked = totalCorrect + totalWrong;
+              const mastered = Object.values(topics).filter((t) => t.m).length;
+              return (
+                <Text key={child.kidId} style={styles.child}>
+                  {index + 1}. {child.avatar} {child.nickname} · ⭐ {stars} · 🔥 {bestStreak} · 🎯{' '}
+                  {asked ? Math.round((totalCorrect / asked) * 100) : 0}% · 🏆 {mastered}
+                </Text>
+              );
+            })}
           <Button label={managing ? 'Close settings' : '⚙️ Parent settings'} onPress={() => setManaging(!managing)} />
         </>
       )}
@@ -174,6 +189,7 @@ export function ParentScreen({ onPickChild, onGroups, onBack }: Props) {
               busy={busy}
               onEdit={() => setEditing({ kind: 'edit', child })}
               onTries={(tries) => run(async () => { await setMaxTries(user.uid, child.kidId, tries); await reload(user.uid); })}
+              onReset={() => run(async () => { await resetProgress(user.uid, children, child.kidId); await reload(user.uid); })}
               onRemove={() => run(async () => { await removeChild(user.uid, child.kidId); await reload(user.uid); })}
             />
           ))}
@@ -200,10 +216,12 @@ interface ChildSettingsProps {
   onEdit: () => void;
   onTries: (tries: number) => void;
   onRemove: () => void;
+  onReset: () => void;
 }
 
-function ChildSettings({ child, busy, onEdit, onTries, onRemove }: ChildSettingsProps) {
+function ChildSettings({ child, busy, onEdit, onTries, onRemove, onReset }: ChildSettingsProps) {
   const [confirming, setConfirming] = useState(false);
+  const [resetting, setResetting] = useState(false);
   return (
     <>
       <Text style={styles.heading}>
@@ -216,6 +234,11 @@ function ChildSettings({ child, busy, onEdit, onTries, onRemove }: ChildSettings
         options={TRIES_CHOICES.map((n) => ({ value: n as number, label: n === 0 ? 'No limit' : String(n) }))}
       />
       <Button label={`Edit ${child.nickname}`} disabled={busy} onPress={onEdit} />
+      <Button
+        label={resetting ? 'Tap again to erase all stars' : `Reset ${child.nickname}'s progress`}
+        disabled={busy}
+        onPress={() => (resetting ? onReset() : setResetting(true))}
+      />
       <Button
         label={confirming ? `Tap again to remove ${child.nickname}` : `Remove ${child.nickname}`}
         disabled={busy}

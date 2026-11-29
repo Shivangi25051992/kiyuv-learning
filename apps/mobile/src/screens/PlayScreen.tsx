@@ -23,6 +23,8 @@ import {
   Opposites,
   Peekaboo,
   Shapes,
+  SingAlong,
+  Xylophone,
 } from './playGames';
 
 const GAMES = [
@@ -33,6 +35,8 @@ const GAMES = [
   { name: 'Dance shapes', emoji: '🔷', Game: Shapes },
   { name: 'Big and small', emoji: '🐘', Game: Opposites },
   { name: 'Where is my nose?', emoji: '👃', Game: FindMyBody },
+  { name: 'Little xylophone', emoji: '🎹', Game: Xylophone },
+  { name: 'Sing along', emoji: '🐑', Game: SingAlong },
 ] as const;
 
 interface Board {

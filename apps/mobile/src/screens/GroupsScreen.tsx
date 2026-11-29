@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { currentUid } from '../account';
 import type { CloudKid } from '../cloudKid';
-import { groupCall, loadBoard, loadGroups, loadRequests, type BoardRow, type MyGroup } from '../groups';
+import { groupCall, loadBoard, loadGroups, loadMembers, loadRequests, type BoardRow, type MyGroup } from '../groups';
 import { BackButton, TapCard, colors, text } from '../ui';
 
 function Button({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
@@ -18,6 +18,7 @@ export function GroupsScreen({ kids, onBack }: { kids: CloudKid[]; onBack: () =>
   const [open, setOpen] = useState<MyGroup | null>(null);
   const [board, setBoard] = useState<BoardRow[]>([]);
   const [requests, setRequests] = useState<{ uid: string; names: string }[]>([]);
+  const [members, setMembers] = useState<{ uid: string; names: string }[]>([]);
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [boardNames, setBoardNames] = useState<Record<string, string>>({});
@@ -50,6 +51,7 @@ export function GroupsScreen({ kids, onBack }: { kids: CloudKid[]; onBack: () =>
       setOpen(group);
       setBoard(await loadBoard(group.groupId));
       setRequests(group.role === 'owner' ? await loadRequests(group.groupId) : []);
+      setMembers(group.role === 'owner' ? await loadMembers(group.groupId) : []);
     });
 
   const shared = kids
@@ -97,6 +99,33 @@ export function GroupsScreen({ kids, onBack }: { kids: CloudKid[]; onBack: () =>
               label={`Approve ${request.names}`}
               disabled={busy}
               onPress={() => run(async () => { await groupCall('approveMember', { groupId: open.groupId, uid: request.uid }); await show(open); })}
+            />
+          ))}
+          {requests.map((request) => (
+            <Button
+              key={`decline-${request.uid}`}
+              label={`Decline ${request.names}`}
+              disabled={busy}
+              onPress={() => run(async () => { await groupCall('declineMember', { groupId: open.groupId, uid: request.uid }); await show(open); })}
+            />
+          ))}
+          {members.map((member) => (
+            <Button
+              key={`remove-${member.uid}`}
+              label={`Remove ${member.names || 'a family'}`}
+              disabled={busy}
+              onPress={() => run(async () => { await groupCall('removeMember', { groupId: open.groupId, uid: member.uid }); await show(open); })}
+            />
+          ))}
+          {board.map((row) => (
+            <Button
+              key={`report-${row.entryId}`}
+              label={`${open.role === 'owner' ? 'Hide' : 'Report'} ${row.boardName}`}
+              disabled={busy}
+              onPress={() => run(async () => {
+                await groupCall(open.role === 'owner' ? 'hideEntry' : 'reportEntry', { groupId: open.groupId, entryId: row.entryId });
+                await show(open);
+              })}
             />
           ))}
           {open.role === 'owner' && (

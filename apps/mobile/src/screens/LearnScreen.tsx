@@ -1,5 +1,7 @@
 import {
+  CHALLENGE_ID,
   CURRICULUM,
+  isChallengeUnlocked,
   isCleared,
   isTopicUnlocked,
   LEVEL_COUNT,
@@ -25,6 +27,8 @@ import {
   type Feeling,
 } from '../../../client/src/features/feelings/feelings';
 import { answeredToday, saveFeeling } from '../../../client/src/features/feelings/feelingsState';
+import { resolveLook } from '../../../client/src/features/wardrobe/looks';
+import { Mascot } from '../Mascot';
 import type { Progress } from '../progress';
 import type { Route } from '../routes';
 import { BackButton, TapCard, colors, text } from '../ui';
@@ -95,6 +99,9 @@ export function LearnScreen({ age, name, storeKey, progress, status, onOpen, onB
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <BackButton onPress={onBack} />
+      <View style={styles.centre}>
+        <Mascot mood="wave" size={110} accessory={resolveLook(storeKey, progress.stars)} />
+      </View>
       <Text style={text.title}>Hi {name}!</Text>
       <Text style={text.body}>
         ⭐ {progress.stars} · {rank.emoji} {rank.name} · 📅 {days} day{days === 1 ? '' : 's'}
@@ -116,6 +123,14 @@ export function LearnScreen({ age, name, storeKey, progress, status, onOpen, onB
           </Text>
         </TapCard>
       ) : null}
+      {isChallengeUnlocked(pathway, progress.topics) ? (
+        <TapCard label="Mixed challenge" onPress={() => onOpen({ name: 'quiz', id: CHALLENGE_ID })}>
+          <Text style={styles.topic}>⚡ Mixed challenge</Text>
+        </TapCard>
+      ) : null}
+      <TapCard label="Kiyu's wardrobe" onPress={() => onOpen({ name: 'wardrobe' })}>
+        <Text style={styles.topic}>👑 Kiyu&apos;s wardrobe</Text>
+      </TapCard>
       <View style={styles.row}>
         <TapCard label="My trophies" onPress={() => onOpen({ name: 'trophies' })} style={styles.half}>
           <Text style={styles.topic}>🏆 Trophies</Text>
@@ -153,6 +168,7 @@ export function LearnScreen({ age, name, storeKey, progress, status, onOpen, onB
 
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 14 },
+  centre: { alignItems: 'center' },
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
   card: { gap: 10, padding: 14, borderRadius: 18, backgroundColor: colors.card },

@@ -47,6 +47,16 @@ export async function loadBoard(groupId: string): Promise<BoardRow[]> {
     .sort((a, b) => b.stars - a.stars);
 }
 
+export async function loadMembers(groupId: string): Promise<{ uid: string; names: string }[]> {
+  const snap = await getDocs(collection(db, 'groups', groupId, 'members'));
+  return snap.docs
+    .filter((d) => d.data()['role'] !== 'owner')
+    .map((d) => {
+      const shared = (d.data()['shared'] ?? {}) as Record<string, { boardName?: string }>;
+      return { uid: d.id, names: Object.values(shared).map((c) => c.boardName ?? '').join(', ') };
+    });
+}
+
 export async function loadRequests(groupId: string): Promise<{ uid: string; names: string }[]> {
   const snap = await getDocs(collection(db, 'groups', groupId, 'requests'));
   return snap.docs.map((d) => {

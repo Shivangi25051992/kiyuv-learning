@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { isSoundOn, setSoundOn } from '../sounds';
 import { TapCard, colors, text } from '../ui';
 
 /** Ages 2 and 3 use Play time, which has not been moved to this app yet. */
@@ -17,6 +19,11 @@ const PAGES = [
 ] as const;
 
 export function AgeScreen({ onPick, onOpen }: Props) {
+  const [sound, setSound] = useState(isSoundOn);
+  const toggle = () => {
+    setSoundOn(!sound);
+    setSound(!sound);
+  };
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Text style={text.title}>Kiyuv Learning Academy</Text>
@@ -33,6 +40,9 @@ export function AgeScreen({ onPick, onOpen }: Props) {
           <Text style={styles.link}>{page.label}</Text>
         </TapCard>
       ))}
+      <TapCard label={sound ? 'Turn sound off' : 'Turn sound on'} onPress={toggle}>
+        <Text style={styles.link}>{sound ? '🔊 Sound on' : '🔇 Sound off'}</Text>
+      </TapCard>
       <Text style={styles.note}>Test version. A parent can sign in to save progress.</Text>
     </ScrollView>
   );

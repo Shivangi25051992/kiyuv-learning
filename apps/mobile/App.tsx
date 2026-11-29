@@ -1,4 +1,4 @@
-import { pathwayOf } from '@kiyuv/content';
+import { CHALLENGE_ID, challengePool, pathwayOf } from '@kiyuv/content';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet } from 'react-native';
@@ -21,6 +21,7 @@ import { PlayScreen } from './src/screens/PlayScreen';
 import { QuizScreen } from './src/screens/QuizScreen';
 import { StoriesScreen } from './src/screens/StoriesScreen';
 import { TrophiesScreen } from './src/screens/TrophiesScreen';
+import { WardrobeScreen } from './src/screens/WardrobeScreen';
 import { prepareStorage } from './src/storage';
 import { colors } from './src/ui';
 import { useProgress, type SyncState } from './src/useProgress';
@@ -133,6 +134,8 @@ export default function App() {
         );
       case 'trophies':
         return <TrophiesScreen progress={progress} onBack={back} />;
+      case 'wardrobe':
+        return <WardrobeScreen stars={progress.stars} storeKey={storeKey} onBack={back} />;
       case 'courses':
         return (
           <CoursesScreen age={age} onBack={back} onPick={(id) => open({ name: 'quiz', id })} />
@@ -142,6 +145,7 @@ export default function App() {
           <QuizScreen
             key={route.id}
             topicId={route.id}
+            pool={route.id === CHALLENGE_ID ? challengePool(pathway, progress.topics) : undefined}
             maxTries={child?.maxTries ?? 0}
             onCorrect={addCorrect}
             onWrong={addWrong}

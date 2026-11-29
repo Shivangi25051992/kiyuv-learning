@@ -8,8 +8,7 @@ on:
     paths:
       - 'apps/mobile/**'
       - 'apps/client/public/sounds/**'
-      - 'apps/client/src/features/toddler/**'
-      - 'apps/client/src/features/habits/scenarios.ts'
+      - 'apps/client/src/features/**'
       - 'packages/**'
       - 'package-lock.json'
       - '.github/workflows/mobile.yml'
