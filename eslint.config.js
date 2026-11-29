@@ -10,6 +10,8 @@ export default tseslint.config(
       '**/dist/**',
       'apps/client/android/**',
       'apps/client/ios/**',
+      'apps/mobile/.expo/**',
+      'apps/mobile/metro.config.js',
       '**/lib/**',
       '**/node_modules/**',
       '**/coverage/**',

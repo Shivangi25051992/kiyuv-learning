@@ -1,0 +1,43 @@
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { BackHandler, StyleSheet } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { AgeScreen } from './src/screens/AgeScreen';
+import { QuizScreen } from './src/screens/QuizScreen';
+import { TopicsScreen } from './src/screens/TopicsScreen';
+import { colors } from './src/ui';
+
+export default function App() {
+  const [age, setAge] = useState<number | null>(null);
+  const [topicId, setTopicId] = useState<string | null>(null);
+
+  // Android's back button steps back one screen before it leaves the app.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (topicId !== null) setTopicId(null);
+      else if (age !== null) setAge(null);
+      else return false;
+      return true;
+    });
+    return () => subscription.remove();
+  }, [age, topicId]);
+
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.app}>
+        <StatusBar style="dark" />
+        {age === null ? (
+          <AgeScreen onPick={setAge} />
+        ) : topicId === null ? (
+          <TopicsScreen age={age} onPick={setTopicId} onBack={() => setAge(null)} />
+        ) : (
+          <QuizScreen topicId={topicId} onBack={() => setTopicId(null)} />
+        )}
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  app: { flex: 1, backgroundColor: colors.background },
+});
