@@ -550,4 +550,52 @@ describe('Firestore Security Rules (Phase 3: real PIN enforcement)', () => {
       );
     });
   });
+
+  describe('writes made by the phone app (apps/mobile/src/account.ts)', () => {
+    const progressOnly = () => ({
+      stars: 14,
+      streak: 3,
+      bestStreak: 6,
+      totalCorrect: 7,
+      totalWrong: 2,
+      topics: { 'y-add-e': { p: 3, c: 7, b: 7, m: false } },
+      badges: ['first', 'ten'],
+      updatedAt: serverTimestamp(),
+    });
+
+    it('saves progress alone with an older PIN unlock, but not after it runs out', async () => {
+      await seedKid('alice', 'k1', { childId: 'a'.repeat(32) });
+      await assertSucceeds(updateDoc(doc(parent('alice', 3600), 'users/alice/kids/k1'), progressOnly()));
+      await seedKid('alice', 'k2');
+      await assertFails(updateDoc(doc(parent('alice', 50_000), 'users/alice/kids/k2'), progressOnly()));
+    });
+
+    it('resets progress only with a PIN from the last five minutes', async () => {
+      const reset = () => ({ stars: 0, streak: 0, bestStreak: 0, totalCorrect: 0, totalWrong: 0, topics: {}, badges: [], resetEpoch: 1, updatedAt: serverTimestamp() });
+      await seedKid('alice', 'k1');
+      await assertFails(updateDoc(doc(parent('alice', 3600), 'users/alice/kids/k1'), reset()));
+      await assertSucceeds(updateDoc(doc(parent('alice'), 'users/alice/kids/k1'), reset()));
+    });
+
+    it('adds a child without a first name', async () => {
+      await assertSucceeds(
+        setDoc(doc(parent('alice'), 'users/alice/kids/k1'), {
+          ...validKidPayload(),
+          nameEnc: '',
+          state: '',
+          childId: 'b'.repeat(32),
+          stars: 0,
+          topics: {},
+          badges: [],
+        }),
+      );
+    });
+
+    it('edits a profile only with a PIN from the last five minutes', async () => {
+      const edit = () => ({ nickname: 'Bo', age: 9, ageBand: '8-10', track: 'primary', updatedAt: serverTimestamp() });
+      await seedKid('alice', 'k1');
+      await assertFails(updateDoc(doc(parent('alice', 3600), 'users/alice/kids/k1'), edit()));
+      await assertSucceeds(updateDoc(doc(parent('alice'), 'users/alice/kids/k1'), edit()));
+    });
+  });
 });
