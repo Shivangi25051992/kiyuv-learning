@@ -27,7 +27,7 @@
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ],
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       [
@@ -44,7 +44,8 @@
           "iosUrlScheme": "com.googleusercontent.apps.312015583553-cl0s9skm5d4maqg905rslcifvk0nbkfn"
         }
       ],
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      "expo-font"
     ]
   }
 }

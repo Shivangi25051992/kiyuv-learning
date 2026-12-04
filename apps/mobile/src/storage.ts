@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const memory = new Map<string, string>();
-const PREFIXES = ['kiyuv.daily', 'kiyuv.feeling', 'kiyuv.look', 'kiyuv.sound', 'kiyuv.music', 'kiyuv.companion', 'kiyuv.voice', 'kiyuv_round'];
+const PREFIXES = ['kiyuv.daily', 'kiyuv.feeling', 'kiyuv.look', 'kiyuv.sound', 'kiyuv.music', 'kiyuv.companion', 'kiyuv.voice', 'kiyuv_round', 'kiyuv_unlockedAt', 'kiyuv.activekid'];
 const kept = (key: string): boolean => PREFIXES.some((p) => key.startsWith(p));
 
 const shim = {

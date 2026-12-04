@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COURSES, CURRICULUM, PATHWAYS, TOPIC_LEVEL } from '@kiyuv/content';
-import { answer, isFinished, nextQuestion, ROUND_LENGTH, startRound } from './quiz';
+import { answer, forgive, isFinished, nextQuestion, ROUND_LENGTH, startRound, triesUsed } from './quiz';
 
 describe('mobile quiz round', () => {
   it('lets the child try again but only counts a first-try answer', () => {
@@ -8,7 +8,8 @@ describe('mobile quiz round', () => {
     const correct = round.questions[0]!.correctValue;
     const missed = answer(round, 'wrong');
     expect(missed.solved).toBe(false);
-    expect(answer(missed, 'wrong')).toBe(missed);
+    expect(triesUsed(answer(missed, 'wrong'))).toBe(2);
+    expect(triesUsed(forgive(missed))).toBe(0);
     const solved = answer(missed, correct);
     expect(solved.solved).toBe(true);
     expect(solved.score).toBe(0);

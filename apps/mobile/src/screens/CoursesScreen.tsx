@@ -1,43 +1,84 @@
-import { coursesForChild } from '@kiyuv/content';
+import { coursesForChild, freeCourseCount, type Course } from '@kiyuv/content';
+import type { KidProfile } from '@kiyuv/shared';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
-import { BackButton, TapCard, colors, text } from '../ui';
+import { StyleSheet, Text, View } from 'react-native';
+import { SUBJECT_COLORS } from '../../../client/src/features/play/subjectColors';
+import { IconLock } from '../icons';
+import { Pic } from '../Pic';
+import { BackButton, Btn, Page, Sheet, TapCard, text } from '../ui';
 
 interface Props {
-  age: number;
-  onPick: (courseId: string) => void;
+  profile: KidProfile;
+  onStart: (courseId: string) => void;
   onBack: () => void;
 }
 
-export function CoursesScreen({ age, onPick, onBack }: Props) {
-  const [premium, setPremium] = useState('');
+/** Every bonus course for the child's track, grouped by subject. */
+export function CoursesScreen({ profile, onStart, onBack }: Props) {
+  const [premium, setPremium] = useState<Course | null>(null);
+  const courses = coursesForChild(profile);
+  const groups = [...new Set(courses.map((c) => c.group))];
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <Page>
       <BackButton onPress={onBack} />
-      <Text style={text.title}>Courses</Text>
-      {premium ? (
-        <Text style={text.body} accessibilityLiveRegion="polite">
-          {premium} is a premium course. Premium courses are coming soon. Ask a parent.
-        </Text>
-      ) : null}
-      {coursesForChild({ age }).map((course) => (
-        <TapCard
-          key={course.id}
-          label={`${course.name}${course.free ? '' : ', premium'}`}
-          onPress={() => (course.free ? onPick(course.id) : setPremium(course.name))}
-        >
-          <Text style={styles.name}>
-            {course.emoji} {course.name} {course.free ? '' : '⭐ Premium'}
-          </Text>
-          <Text style={styles.blurb}>{course.blurb}</Text>
-        </TapCard>
+      <Text style={text.title}>Bonus courses</Text>
+      <Text style={text.body}>
+        {courses.length} courses to explore. {freeCourseCount(courses)} are free to play.
+      </Text>
+      {groups.map((group, gi) => (
+        <View key={group} style={styles.group}>
+          <Text style={text.heading}>{group}</Text>
+          <View style={styles.grid}>
+            {courses
+              .filter((c) => c.group === group)
+              .map((course, i) => {
+                const tone = SUBJECT_COLORS[(gi * 3 + i) % SUBJECT_COLORS.length]!;
+                const best = profile.topics[course.id]?.b ?? 0;
+                const status = course.free ? (best > 0 ? `Best ${best}/10` : 'New') : 'Premium';
+                return (
+                  <TapCard
+                    key={course.id}
+                    label={`${course.name}. ${course.blurb}. ${course.ages}. ${status}`}
+                    silent
+                    onPress={() => (course.free ? onStart(course.id) : setPremium(course))}
+                    style={[styles.course, { backgroundColor: tone.soft, borderColor: tone.main }]}
+                  >
+                    <Pic emoji={course.emoji} size={48} />
+                    <Text style={[text.sub, styles.centre, { color: tone.text }]}>{course.name}</Text>
+                    <Text style={[text.hint, styles.centre]}>{course.blurb}</Text>
+                    <Text style={text.hint}>{course.ages}</Text>
+                    <View style={styles.status}>
+                      {!course.free && <IconLock size={16} color={tone.text} />}
+                      <Text style={[text.strong, { color: tone.text }]}>{status}</Text>
+                    </View>
+                  </TapCard>
+                );
+              })}
+          </View>
+        </View>
       ))}
-    </ScrollView>
+      {premium && (
+        <Sheet title={premium.name} onClose={() => setPremium(null)}>
+          <View style={styles.status}>
+            <Pic emoji={premium.emoji} size={72} />
+          </View>
+          <Text style={text.body}>🔒 Kiyuv Premium</Text>
+          <Text style={text.body}>
+            This course is part of Kiyuv Premium, with {courses.length} courses to explore. Premium is not open yet. A parent
+            will be able to unlock more courses here soon.
+          </Text>
+          <Text style={text.body}>The free courses are all yours to play right now!</Text>
+          <Btn label="OK" big silent onPress={() => setPremium(null)} />
+        </Sheet>
+      )}
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 12 },
-  name: { fontSize: 18, fontWeight: '700', color: colors.text, textAlign: 'center' },
-  blurb: { fontSize: 14, color: colors.muted, textAlign: 'center' },
+  group: { gap: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' },
+  course: { width: '46%', gap: 6 },
+  centre: { textAlign: 'center' },
+  status: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5 },
 });

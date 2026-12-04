@@ -16,6 +16,8 @@ export interface Round {
   missed: readonly string[];
   /** True once the current question has been answered correctly. */
   solved: boolean;
+  /** Wrong tries a parent has given back after helping. */
+  forgiven?: number;
 }
 
 const sameQuestion = (a: GeneratedQuestion, b: GeneratedQuestion): boolean =>
@@ -37,7 +39,7 @@ export function startRound(topicId: string, generate = generateQuestionForTopic)
 /** A wrong tap is remembered and the child tries again, as on the website. */
 export function answer(round: Round, value: string): Round {
   const question = round.questions[round.index];
-  if (!question || round.solved || round.missed.includes(value)) return round;
+  if (!question || round.solved) return round;
   if (value !== question.correctValue) return { ...round, missed: [...round.missed, value] };
   const gained = round.missed.length === 0 ? 1 : 0;
   return { ...round, solved: true, score: round.score + gained };
@@ -45,7 +47,12 @@ export function answer(round: Round, value: string): Round {
 
 export function nextQuestion(round: Round): Round {
   if (!round.solved) return round;
-  return { ...round, index: round.index + 1, missed: [], solved: false };
+  return { ...round, index: round.index + 1, missed: [], solved: false, forgiven: 0 };
 }
+
+export const triesUsed = (round: Round): number => round.missed.length - (round.forgiven ?? 0);
+
+/** After a parent has helped, the child gets the full number of tries again. */
+export const forgive = (round: Round): Round => ({ ...round, forgiven: round.missed.length });
 
 export const isFinished = (round: Round): boolean => round.index >= round.questions.length;

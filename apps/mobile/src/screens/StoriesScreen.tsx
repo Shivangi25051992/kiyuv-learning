@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import {
   KIND_SCENARIOS,
   ONLINE_SCENARIOS,
@@ -7,7 +7,7 @@ import {
   type Scenario,
 } from '../../../client/src/features/habits/scenarios';
 import { speak } from '../speak';
-import { BackButton, TapCard, colors, text } from '../ui';
+import { BackButton, TapCard, colors, text, Page } from '../ui';
 
 interface Set {
   name: string;
@@ -34,7 +34,7 @@ export function StoriesScreen({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <Page>
       <BackButton onPress={set ? () => open(null) : onBack} />
       <Text style={text.title}>{set ? set.name : 'What would you do?'}</Text>
       {!set &&
@@ -79,12 +79,11 @@ export function StoriesScreen({ onBack }: { onBack: () => void }) {
           )}
         </>
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 12 },
   prompt: { fontSize: 22, fontWeight: '700', color: colors.text, textAlign: 'center' },
   option: { fontSize: 18, fontWeight: '600', color: colors.text, textAlign: 'center' },
   action: { fontSize: 20, fontWeight: '800', color: colors.primary },

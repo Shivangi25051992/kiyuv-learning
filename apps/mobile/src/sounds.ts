@@ -36,6 +36,7 @@ const CLIPS: Record<string, number> = {
   wolf: require('../../client/public/sounds/wolf.mp3'),
 };
 const TONES = {
+  tap: require('../assets/tones/tap.wav'),
   correct: require('../assets/tones/correct.wav'),
   streak: require('../assets/tones/streak.wav'),
   wrong: require('../assets/tones/wrong.wav'),
@@ -51,10 +52,10 @@ const TONES = {
 
 export type Tone = keyof typeof TONES;
 
-let soundOn = true;
-export const isSoundOn = (): boolean => soundOn;
+const SOUND_KEY = 'kiyuv.sound';
+export const isSoundOn = (): boolean => globalThis.localStorage?.getItem(SOUND_KEY) !== '0';
 export function setSoundOn(on: boolean): void {
-  soundOn = on;
+  localStorage.setItem(SOUND_KEY, on ? '1' : '0');
   if (!on) stopSound();
 }
 
@@ -62,7 +63,7 @@ const effects = new Map<Tone, AudioPlayer>();
 
 /** Short effects are kept loaded so they start at once. */
 export function playTone(tone: Tone): void {
-  if (!soundOn) return;
+  if (!isSoundOn()) return;
   try {
     let player = effects.get(tone);
     if (!player) {
@@ -87,7 +88,7 @@ export function stopSound(): void {
 /** Plays a recording, or says the words when there is none or it cannot play. */
 export function playClip(clip: string | undefined, words: string): void {
   stopSound();
-  if (!soundOn) return;
+  if (!isSoundOn()) return;
   const source = clip ? CLIPS[clip] : undefined;
   if (source === undefined) {
     speak(words);

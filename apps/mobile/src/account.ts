@@ -97,9 +97,8 @@ async function wipeFamilyData(uid: string): Promise<void> {
   forgetFamilyNotes(uid);
 }
 
+/** Signs out. Progress already on the phone stays under this family's own keys. */
 export async function signOutParent(): Promise<void> {
-  const uid = currentUid();
-  if (uid) await wipeFamilyData(uid);
   await signOut(auth);
   try {
     await googleSignin().signOut();
@@ -115,11 +114,22 @@ export async function unlockWithPin(pin: string): Promise<VerifyPinResponse> {
   return data;
 }
 
-/** First-time PIN. The server asks for a sign-in from the last few minutes. */
+/**
+ * Chooses a new PIN. The server asks for a sign-in from the last few minutes, so an older
+ * session signs in once more and tries again.
+ */
 export async function createPin(pin: string): Promise<void> {
-  const usedApple = auth.currentUser?.providerData.some((p) => p.providerId === 'apple.com');
-  await (usedApple ? signInWithApple() : signInParent());
-  const data = await call<{ ok: boolean }>('setPin', { pin });
+  const save = () => call<{ ok: boolean }>('setPin', { pin });
+  let data: { ok: boolean };
+  try {
+    data = await save();
+  } catch (error) {
+    const code = (error as { code?: string })?.code ?? '';
+    if (!/failed-precondition|permission-denied/.test(code)) throw error;
+    const usedApple = auth.currentUser?.providerData.some((p) => p.providerId === 'apple.com');
+    await (usedApple ? signInWithApple() : signInParent());
+    data = await save();
+  }
   if (!data.ok) throw new Error('The PIN could not be saved. Please try another one.');
   await auth.currentUser?.getIdToken(true);
 }
@@ -242,13 +252,13 @@ export const setMaxTries = (uid: string, kidId: KidId, maxTries: number): Promis
   updateDoc(doc(db, 'users', uid, 'kids', kidId), { maxTries, updatedAt: serverTimestamp() });
 
 /**
- * Clears progress for one child. Every child moves to the next reset number, so an older
+ * Clears progress for one child, or for all of them. Every child moves to the next reset number, so an older
  * copy on any device can never bring the old stars back.
  */
 export async function resetProgress(
   uid: string,
   kids: readonly CloudKid[],
-  kidId: KidId,
+  kidId?: KidId,
 ): Promise<void> {
   const resetEpoch = Math.max(0, ...kids.map((k) => k.progress.resetEpoch)) + 1;
   const batch = writeBatch(db);
@@ -260,7 +270,7 @@ export async function resetProgress(
   for (const kid of kids) {
     const { stars, streak, bestStreak, totalCorrect, totalWrong, topics } = EMPTY_PROGRESS;
     batch.update(doc(db, 'users', uid, 'kids', kid.kidId), {
-      ...(kid.kidId === kidId
+      ...(kidId === undefined || kid.kidId === kidId
         ? { stars, streak, bestStreak, totalCorrect, totalWrong, topics, badges: [] }
         : {}),
       resetEpoch,

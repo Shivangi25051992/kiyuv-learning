@@ -53,16 +53,18 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
         run: |
           set -eu
+          # Real phones and tablets only. Emulator processor types would double the size.
+          ABIS=-PreactNativeArchitectures=arm64-v8a,armeabi-v7a
           if [ -n "$KEYSTORE_B64" ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/test.p12"
-            ./gradlew assembleRelease --no-daemon \
+            ./gradlew assembleRelease --no-daemon "$ABIS" \
               -Pandroid.injected.signing.store.file="$RUNNER_TEMP/test.p12" \
               -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias=kiyuvtest \
               -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
           else
             echo "::warning::No test key available, so Google sign-in will not work in this build."
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon "$ABIS"
           fi
 
       - name: Show which key signed the APK

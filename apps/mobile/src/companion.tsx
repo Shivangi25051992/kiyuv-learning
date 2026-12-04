@@ -16,7 +16,7 @@ const CONFETTI = ['🎉', '⭐', '🌟', '🎈', '✨', '💫'];
 export const isCompanionOn = (): boolean => localStorage.getItem(KEY) !== '0';
 export const setCompanionOn = (on: boolean): void => localStorage.setItem(KEY, on ? '1' : '0');
 
-type Listener = (reaction: Reaction, celebrate: boolean) => void;
+type Listener = (reaction: Reaction | null, celebrate: boolean) => void;
 let listener: Listener | null = null;
 
 /** Asks Kiyu to react. Does nothing when a parent has turned Kiyu off. */
@@ -24,6 +24,9 @@ export function cheer(event: CompanionEvent, context: LineContext = {}): void {
   if (!isCompanionOn()) return;
   listener?.(reactionFor(event, { hour: new Date().getHours(), ...context }), BIG_MOMENTS.includes(event));
 }
+
+/** Confetti without Kiyu, for stars and badges. */
+export const celebrate = (): void => listener?.(null, true);
 
 function Confetti() {
   const fall = useRef(new Animated.Value(0)).current;
@@ -64,7 +67,7 @@ function Confetti() {
 
 /** Kiyu appears for a few seconds at the bottom and never takes a tap. */
 export function Companion() {
-  const [shown, setShown] = useState<{ reaction: Reaction; celebrate: boolean; id: number } | null>(null);
+  const [shown, setShown] = useState<{ reaction: Reaction | null; celebrate: boolean; id: number } | null>(null);
   const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -78,7 +81,7 @@ export function Companion() {
     if (!shown) return;
     slide.setValue(0);
     Animated.spring(slide, { toValue: 1, useNativeDriver: true }).start();
-    const timer = setTimeout(() => setShown(null), shown.reaction.ms);
+    const timer = setTimeout(() => setShown(null), shown.reaction?.ms ?? 2600);
     return () => clearTimeout(timer);
   }, [shown, slide]);
 
@@ -86,19 +89,21 @@ export function Companion() {
   return (
     <View style={styles.layer} pointerEvents="none">
       {shown.celebrate ? <Confetti key={shown.id} /> : null}
-      <Animated.View
-        style={[
-          styles.kiyu,
-          { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [160, 0] }) }] },
-        ]}
-      >
-        {shown.reaction.line ? (
-          <Text style={styles.bubble} accessibilityLiveRegion="polite">
-            {shown.reaction.line}
-          </Text>
-        ) : null}
-        <Mascot mood={shown.reaction.mood} size={96} />
-      </Animated.View>
+      {shown.reaction ? (
+        <Animated.View
+          style={[
+            styles.kiyu,
+            { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [160, 0] }) }] },
+          ]}
+        >
+          {shown.reaction.line ? (
+            <Text style={styles.bubble} accessibilityLiveRegion="polite">
+              {shown.reaction.line}
+            </Text>
+          ) : null}
+          <Mascot mood={shown.reaction.mood} size={96} />
+        </Animated.View>
+      ) : null}
     </View>
   );
 }

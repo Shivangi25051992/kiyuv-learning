@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
   ANIMAL_GROUPS,
   animalCaption,
@@ -15,7 +15,7 @@ import {
 import { HOME_THINGS, SKY_THINGS, WEATHER } from '../../../client/src/features/toddler/playMore';
 import { Pic } from '../Pic';
 import { playClip, stopSound } from '../sounds';
-import { BackButton, TapCard, colors, text } from '../ui';
+import { BackButton, TapCard, colors, text, Page } from '../ui';
 import {
   Balloons,
   ColourSplash,
@@ -86,16 +86,16 @@ export function PlayScreen({ onBack }: { onBack: () => void }) {
 
   if (game) {
     return (
-      <ScrollView contentContainerStyle={styles.page}>
+      <Page>
         <BackButton onPress={() => setGame(null)} />
         <Text style={text.title}>{game.name}</Text>
         <game.Game />
-      </ScrollView>
+      </Page>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <Page>
       <BackButton onPress={board ? () => open(null) : onBack} />
       <Text style={text.title}>{board ? board.name : 'Play time'}</Text>
       {board ? (
@@ -136,12 +136,11 @@ export function PlayScreen({ onBack }: { onBack: () => void }) {
           ))}
         </View>
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' },
   tile: { width: '45%', minHeight: 120 },
   name: { fontSize: 16, fontWeight: '700', color: colors.text, textAlign: 'center' },

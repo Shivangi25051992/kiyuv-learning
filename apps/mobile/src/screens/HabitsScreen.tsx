@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
   BINS,
   FOODS,
@@ -17,7 +17,7 @@ import {
 } from '../../../client/src/features/habits/sequences';
 import { cheer } from '../companion';
 import { speak } from '../speak';
-import { BackButton, TapCard, colors, text } from '../ui';
+import { BackButton, TapCard, colors, text, Page } from '../ui';
 import { Breathe, CrossRoad, Heart } from './bodyHabits';
 
 const mixed = <T,>(items: readonly T[]): T[] =>
@@ -204,7 +204,7 @@ export function HabitsScreen({ start, onStories, onBack }: Props) {
     () => (start === 'breathe' ? (ACTIVITIES.find((a) => a.name.includes('breathing')) ?? null) : null),
   );
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <Page>
       <BackButton onPress={activity && !start ? () => setActivity(null) : onBack} />
       <Text style={text.title}>{activity ? activity.name : 'Good habits'}</Text>
       {activity ? (
@@ -217,12 +217,11 @@ export function HabitsScreen({ start, onStories, onBack }: Props) {
           <Action label="🤝 What would you do?" onPress={onStories} />
         </>
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 12 },
   stack: { gap: 12 },
   big: { fontSize: 80, textAlign: 'center', color: colors.text },
   action: { fontSize: 18, fontWeight: '800', color: colors.primary, textAlign: 'center' },
